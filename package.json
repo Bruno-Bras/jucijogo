@@ -1,0 +1,25 @@
+{
+  "name": "eu-sou-a-lenda-vertical-slice",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "excalibur": "^0.30.3"
+  },
+  "devDependencies": {
+    "rollup": "npm:@rollup/wasm-node@^4.70.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.11",
+    "vitest": "^3.0.5"
+  },
+  "overrides": {
+    "rollup": "$rollup"
+  }
+}

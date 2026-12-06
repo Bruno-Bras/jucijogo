@@ -242,3 +242,8 @@ Os agentes devem implementar o projeto em **4 Marcos (Milestones)** testáveis, 
 * \[ \] Alho perde efeito após 3 dias e precisa ser colhido na estufa e preparado na pia.
 * \[ \] Mortos-vivos não morrem para tiros de pistola; apenas estaca ou luz solar.
 * \[ \] Ben Cortman grita *"Sai de casa, Neville!"* à noite e afeta a sanidade.
+
+## Protocolo de Revisão Cruzada (Codex CLI)
+- Sempre que concluir a implementação de um Milestone ou sistema crítico, execute no terminal utilizando o 6.2 astra ou 6.2 Sol a depender do uso do limite:
+  `codex exec "Revise as alterações recentes em src/ buscando bugs de estado, vazamentos no loop do Excalibur.js e violações do AGENTS.md. Liste apenas problemas críticos e objetivos."`
+- Leia a saída do comando e corrija todos os pontos levantados antes de dar a tarefa como concluída.

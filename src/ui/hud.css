@@ -1,0 +1,759 @@
+/* EU SOU A LENDA — 1970s Analog Survival HUD (Rua Cimarron, 1976) */
+
+:root {
+  --hud-bg: rgba(18, 16, 13, 0.88);
+  --hud-bg-solid: #151310;
+  --hud-bg-elevated: rgba(28, 25, 20, 0.94);
+  --hud-border: rgba(196, 174, 134, 0.32);
+  --hud-border-strong: rgba(212, 140, 50, 0.65);
+  --hud-text: #dfd2b8;
+  --hud-text-dim: #9e8f75;
+  --hud-amber: #d48c32;
+  --hud-amber-bright: #eab364;
+  --hud-olive: #6f7d58;
+  --hud-crimson: #b83838;
+  --hud-crimson-bright: #df5353;
+  --hud-ochre: #c79a42;
+  --hud-font: 'JetBrains Mono', 'Fira Code', 'Consolas', 'Courier New', monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: #0b0a08;
+  font-family: var(--hud-font);
+  color: var(--hud-text);
+}
+
+#app {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+#hud-root {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  font-family: var(--hud-font);
+  color: var(--hud-text);
+  user-select: none;
+}
+
+.hud-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 10px 12px;
+  display: grid;
+  grid-template-columns: minmax(220px, 285px) 1fr minmax(240px, 310px);
+  grid-template-rows: auto 1fr auto;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.hud-panel {
+  pointer-events: auto;
+  background: var(--hud-bg);
+  border: 1px solid var(--hud-border);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 240, 210, 0.06);
+  padding: 8px 10px;
+  border-radius: 3px;
+}
+
+.hud-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid rgba(196, 174, 134, 0.18);
+  padding-bottom: 5px;
+  margin-bottom: 6px;
+}
+
+.hud-title-tag {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--hud-text-dim);
+}
+
+/* Top-Left: Watch & Weather */
+.hud-watch-panel {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: start;
+}
+
+.hud-day-label {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--hud-amber-bright);
+}
+
+.hud-weather-badge {
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 2px;
+  border: 1px solid var(--hud-border);
+  background: rgba(40, 36, 29, 0.85);
+  color: var(--hud-text);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.hud-weather-badge.weather-overcast {
+  border-color: rgba(160, 155, 145, 0.45);
+  color: #b8b3a6;
+}
+
+.hud-weather-badge.weather-dust {
+  border-color: rgba(212, 140, 50, 0.65);
+  color: var(--hud-amber-bright);
+  background: rgba(82, 52, 20, 0.45);
+}
+
+.hud-watch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+
+.hud-watch-face {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #0d0c09;
+  border: 1px solid rgba(196, 174, 134, 0.35);
+  padding: 4px 8px;
+  border-radius: 2px;
+  box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.85);
+}
+
+.hud-watch-time {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #e6dcc6;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-watch-face.is-stopped .hud-watch-time {
+  color: #b7ad98;
+}
+
+.hud-watch-tick {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--hud-olive);
+  animation: watchPulse 1.4s ease-in-out infinite;
+}
+
+.hud-watch-face.is-stopped .hud-watch-tick {
+  background: #4b453a;
+  animation: none;
+  opacity: 0.55;
+}
+
+.hud-watch-stopped-hint {
+  font-size: 9px;
+  color: rgba(158, 143, 117, 0.6);
+  letter-spacing: 0.04em;
+  display: none;
+}
+
+.hud-watch-face.is-stopped .hud-watch-stopped-hint {
+  display: inline;
+}
+
+@keyframes watchPulse {
+  0%, 100% {
+    opacity: 0.95;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.hud-btn {
+  pointer-events: auto;
+  cursor: pointer;
+  font-family: var(--hud-font);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--hud-text);
+  background: #25211b;
+  border: 1px solid var(--hud-border);
+  padding: 5px 8px;
+  border-radius: 2px;
+  transition: background 0.12s ease, border-color 0.12s ease, transform 0.06s ease;
+}
+
+.hud-btn:hover:not(:disabled) {
+  background: #342d24;
+  border-color: var(--hud-amber);
+}
+
+.hud-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.hud-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.hud-btn-primary {
+  background: #5b251f;
+  border-color: #b45345;
+  color: #f3e6d3;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  padding: 10px 20px;
+}
+
+.hud-btn-primary:hover:not(:disabled) {
+  background: #772e26;
+  border-color: var(--hud-amber-bright);
+}
+
+/* Sun Progress Bar */
+.hud-sun-box {
+  border-top: 1px solid rgba(196, 174, 134, 0.16);
+  padding-top: 6px;
+}
+
+.hud-sun-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--hud-text-dim);
+  margin-bottom: 4px;
+}
+
+.hud-sun-track {
+  position: relative;
+  height: 8px;
+  background: #0f0e0b;
+  border: 1px solid rgba(196, 174, 134, 0.24);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.hud-sun-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #b86c29, #eab364, #b64e2e);
+  transition: width 0.2s linear;
+}
+
+.hud-sun-fill.is-night {
+  background: linear-gradient(90deg, #252b3b, #3e4b66);
+}
+
+.hud-sun-overcast {
+  display: none;
+  font-size: 10px;
+  color: #9f9888;
+  font-style: italic;
+  padding: 3px 0 1px;
+}
+
+.hud-sun-box.is-overcast .hud-sun-visual {
+  display: none;
+}
+
+.hud-sun-box.is-overcast .hud-sun-overcast {
+  display: block;
+}
+
+/* Top-Right: Vitals & House Status */
+.hud-vitals-panel {
+  grid-column: 3;
+  grid-row: 1;
+  align-self: start;
+}
+
+.hud-vitals-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 7px;
+}
+
+.hud-vital-row {
+  display: grid;
+  grid-template-columns: 64px 1fr 30px;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+}
+
+.hud-vital-label {
+  color: var(--hud-text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.hud-vital-bar {
+  height: 7px;
+  background: #0e0d0a;
+  border: 1px solid rgba(196, 174, 134, 0.22);
+  border-radius: 1px;
+  overflow: hidden;
+}
+
+.hud-vital-fill {
+  height: 100%;
+  width: 100%;
+  transition: width 0.15s ease-out;
+}
+
+.hud-vital-fill.bar-hp {
+  background: #9f3636;
+}
+.hud-vital-fill.bar-sanity {
+  background: #4f738a;
+}
+.hud-vital-fill.bar-hunger {
+  background: #b07932;
+}
+.hud-vital-fill.bar-thirst {
+  background: #48807a;
+}
+.hud-vital-fill.bar-stamina {
+  background: #6c804e;
+}
+.hud-vital-fill.is-critical {
+  background: #df4343;
+  animation: criticalBlink 0.9s ease-in-out infinite;
+}
+
+@keyframes criticalBlink {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.hud-vital-val {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--hud-text);
+}
+
+.hud-status-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-top: 1px solid rgba(196, 174, 134, 0.16);
+  padding-top: 6px;
+}
+
+.hud-badge {
+  font-size: 9px;
+  padding: 2px 5px;
+  border-radius: 2px;
+  border: 1px solid rgba(196, 174, 134, 0.25);
+  background: rgba(30, 27, 22, 0.9);
+  color: var(--hud-text-dim);
+  letter-spacing: 0.03em;
+}
+
+.hud-badge.badge-ok {
+  border-color: rgba(111, 125, 88, 0.65);
+  color: #b7c89a;
+  background: rgba(54, 64, 41, 0.35);
+}
+
+.hud-badge.badge-warn {
+  border-color: rgba(212, 140, 50, 0.7);
+  color: var(--hud-amber-bright);
+  background: rgba(92, 58, 18, 0.45);
+}
+
+.hud-badge.badge-danger {
+  border-color: rgba(205, 65, 65, 0.75);
+  color: #f2a1a1;
+  background: rgba(98, 25, 25, 0.5);
+}
+
+/* Bottom-Left: Narrative Feed */
+.hud-narrative-panel {
+  grid-column: 1;
+  grid-row: 3;
+  align-self: end;
+  max-height: 176px;
+  display: flex;
+  flex-direction: column;
+}
+
+.hud-narrative-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  max-height: 132px;
+}
+
+.hud-narrative-item {
+  font-size: 10px;
+  line-height: 1.32;
+  padding: 3px 5px;
+  border-left: 2px solid rgba(196, 174, 134, 0.3);
+  background: rgba(14, 12, 10, 0.55);
+  color: #cfc4ad;
+}
+
+.hud-narrative-time {
+  color: var(--hud-text-dim);
+  margin-right: 5px;
+  font-size: 9px;
+}
+
+.hud-narrative-item.sev-warning {
+  border-left-color: var(--hud-ochre);
+  color: #e6c684;
+}
+
+.hud-narrative-item.sev-danger {
+  border-left-color: var(--hud-crimson-bright);
+  color: #f0a4a4;
+  background: rgba(68, 20, 20, 0.42);
+}
+
+.hud-narrative-item.sev-taunt {
+  border-left-color: #d95d39;
+  color: #f4b27a;
+  background: rgba(64, 24, 14, 0.55);
+  font-style: italic;
+}
+
+/* Bottom-Center: Contextual Prompt + Action Bar */
+.hud-bottom-center {
+  grid-column: 2;
+  grid-row: 3;
+  align-self: end;
+  justify-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  max-width: 100%;
+}
+
+.hud-prompt-pill {
+  pointer-events: auto;
+  background: rgba(20, 17, 13, 0.94);
+  border: 1px solid var(--hud-amber);
+  color: #f4e7cf;
+  padding: 5px 12px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.75);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hud-prompt-pill.is-hidden {
+  display: none;
+}
+
+.hud-prompt-secondary {
+  color: var(--hud-amber-bright);
+  font-size: 10px;
+  font-weight: 400;
+}
+
+.hud-action-bar {
+  pointer-events: auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 8px;
+}
+
+.hud-hotbar-group {
+  display: flex;
+  gap: 4px;
+}
+
+.hud-hotbar-divider {
+  width: 1px;
+  background: rgba(196, 174, 134, 0.22);
+  margin: 0 2px;
+}
+
+.hud-slot-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 58px;
+  padding: 4px 6px;
+  font-size: 10px;
+  line-height: 1.2;
+  gap: 2px;
+}
+
+.hud-slot-btn.is-active {
+  border-color: var(--hud-amber-bright);
+  background: rgba(112, 74, 28, 0.5);
+  color: #fff2db;
+}
+
+.hud-slot-btn.is-muted {
+  border-color: rgba(184, 56, 56, 0.6);
+  color: #e4a1a1;
+}
+
+.hud-slot-key {
+  font-size: 9px;
+  color: var(--hud-amber-bright);
+  font-weight: 700;
+}
+
+.hud-slot-count {
+  font-size: 9px;
+  color: var(--hud-text-dim);
+}
+
+/* Crafting & Inventory Drawer */
+.hud-drawer {
+  pointer-events: auto;
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(640px, 94vw);
+  max-height: 82vh;
+  overflow-y: auto;
+  z-index: 30;
+  background: rgba(18, 16, 13, 0.97);
+  border: 1px solid var(--hud-border-strong);
+  box-shadow: 0 12px 38px rgba(0, 0, 0, 0.88);
+  padding: 12px 14px;
+  border-radius: 4px;
+}
+
+.hud-drawer.is-hidden {
+  display: none;
+}
+
+.hud-drawer-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.hud-section-title {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--hud-amber-bright);
+  margin: 0 0 6px 0;
+  border-bottom: 1px solid rgba(196, 174, 134, 0.2);
+  padding-bottom: 4px;
+}
+
+.hud-inventory-grid {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 10px;
+  font-size: 11px;
+}
+
+.hud-inv-name {
+  color: var(--hud-text);
+}
+
+.hud-inv-qty {
+  font-weight: 700;
+  color: var(--hud-amber-bright);
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-craft-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hud-craft-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid rgba(196, 174, 134, 0.22);
+  background: rgba(28, 25, 20, 0.75);
+  border-radius: 2px;
+}
+
+.hud-craft-name {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--hud-text);
+}
+
+.hud-craft-cost {
+  font-size: 9px;
+  color: var(--hud-text-dim);
+  margin-top: 2px;
+}
+
+/* Fullscreen Overlays: Title & Game Over */
+.hud-overlay {
+  pointer-events: auto;
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: radial-gradient(circle at center, rgba(28, 22, 16, 0.88) 0%, rgba(10, 9, 7, 0.96) 100%);
+}
+
+.hud-overlay.is-hidden {
+  display: none;
+}
+
+.hud-modal-card {
+  width: min(620px, 94vw);
+  max-height: 92vh;
+  overflow-y: auto;
+  background: #14120f;
+  border: 1px solid rgba(212, 140, 50, 0.55);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.92);
+  padding: 20px 24px;
+  border-radius: 4px;
+  text-align: center;
+}
+
+.hud-book-title {
+  margin: 0;
+  font-size: clamp(24px, 4vw, 34px);
+  letter-spacing: 0.16em;
+  color: #ebd9b7;
+  text-shadow: 0 2px 10px rgba(184, 56, 56, 0.45);
+}
+
+.hud-book-subtitle {
+  margin: 6px 0 14px;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--hud-amber-bright);
+}
+
+.hud-premise {
+  text-align: left;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #cbbda2;
+  border-left: 2px solid var(--hud-crimson);
+  padding: 6px 12px;
+  background: rgba(25, 22, 18, 0.8);
+  margin: 0 0 14px;
+}
+
+.hud-controls-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 12px;
+  text-align: left;
+  font-size: 10px;
+  background: rgba(10, 9, 7, 0.72);
+  border: 1px solid rgba(196, 174, 134, 0.2);
+  padding: 10px 12px;
+  margin-bottom: 16px;
+}
+
+.hud-controls-grid strong {
+  color: var(--hud-amber-bright);
+}
+
+.hud-gameover-title {
+  margin: 0 0 8px;
+  font-size: 26px;
+  letter-spacing: 0.14em;
+  color: var(--hud-crimson-bright);
+}
+
+.hud-gameover-cause {
+  font-size: 13px;
+  color: #e6d7be;
+  margin-bottom: 8px;
+}
+
+.hud-gameover-days {
+  font-size: 12px;
+  color: var(--hud-amber-bright);
+  margin-bottom: 18px;
+}
+
+/* Responsive adjustments for smaller viewports (< 980px wide or < 640px tall) */
+@media (max-width: 980px) {
+  .hud-shell {
+    grid-template-columns: 225px 1fr 235px;
+    padding: 6px 8px;
+    gap: 6px;
+  }
+
+  .hud-slot-btn {
+    min-width: 48px;
+    padding: 3px 4px;
+    font-size: 9px;
+  }
+
+  .hud-drawer-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-height: 620px) {
+  .hud-narrative-panel {
+    max-height: 125px;
+  }
+
+  .hud-narrative-list {
+    max-height: 86px;
+  }
+}

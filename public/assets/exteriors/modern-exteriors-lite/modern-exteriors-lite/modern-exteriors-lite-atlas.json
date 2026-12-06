@@ -1,0 +1,267 @@
+{
+  "name": "Modern City Exteriors Lite",
+  "tile": 16,
+  "image": "modern-exteriors-lite-sheet.png",
+  "size": {
+    "w": 256,
+    "h": 48
+  },
+  "frames": {
+    "grass": {
+      "x": 0,
+      "y": 0,
+      "w": 16,
+      "h": 16
+    },
+    "sidewalk": {
+      "x": 16,
+      "y": 0,
+      "w": 16,
+      "h": 16
+    },
+    "asphalt": {
+      "x": 32,
+      "y": 0,
+      "w": 16,
+      "h": 16
+    },
+    "road_line_h": {
+      "x": 48,
+      "y": 0,
+      "w": 16,
+      "h": 16
+    },
+    "crosswalk_h": {
+      "x": 64,
+      "y": 0,
+      "w": 16,
+      "h": 16
+    },
+    "curb_top": {
+      "x": 80,
+      "y": 0,
+      "w": 16,
+      "h": 16
+    },
+    "wall_plaster_white": {
+      "x": 96,
+      "y": 0,
+      "w": 16,
+      "h": 16
+    },
+    "wall_plaster_yellow": {
+      "x": 112,
+      "y": 0,
+      "w": 16,
+      "h": 16
+    },
+    "wall_plaster_blue": {
+      "x": 128,
+      "y": 0,
+      "w": 16,
+      "h": 16
+    },
+    "wall_brick_red": {
+      "x": 144,
+      "y": 0,
+      "w": 16,
+      "h": 16
+    },
+    "wall_base_stone": {
+      "x": 160,
+      "y": 0,
+      "w": 16,
+      "h": 16
+    },
+    "roof_tile_red": {
+      "x": 176,
+      "y": 0,
+      "w": 16,
+      "h": 16
+    },
+    "roof_tile_blue": {
+      "x": 192,
+      "y": 0,
+      "w": 16,
+      "h": 16
+    },
+    "door_house": {
+      "x": 208,
+      "y": 0,
+      "w": 16,
+      "h": 16
+    },
+    "door_glass_double": {
+      "x": 224,
+      "y": 0,
+      "w": 16,
+      "h": 16
+    },
+    "window_plain": {
+      "x": 240,
+      "y": 0,
+      "w": 16,
+      "h": 16
+    },
+    "window_lit": {
+      "x": 0,
+      "y": 16,
+      "w": 16,
+      "h": 16
+    },
+    "awning_red": {
+      "x": 16,
+      "y": 16,
+      "w": 16,
+      "h": 16
+    },
+    "shop_sign_cafe": {
+      "x": 32,
+      "y": 16,
+      "w": 16,
+      "h": 16
+    },
+    "street_lamp": {
+      "x": 48,
+      "y": 16,
+      "w": 16,
+      "h": 16
+    },
+    "traffic_light_0": {
+      "x": 64,
+      "y": 16,
+      "w": 16,
+      "h": 16
+    },
+    "traffic_light_1": {
+      "x": 80,
+      "y": 16,
+      "w": 16,
+      "h": 16
+    },
+    "traffic_light_2": {
+      "x": 96,
+      "y": 16,
+      "w": 16,
+      "h": 16
+    },
+    "hydrant": {
+      "x": 112,
+      "y": 16,
+      "w": 16,
+      "h": 16
+    },
+    "mailbox": {
+      "x": 128,
+      "y": 16,
+      "w": 16,
+      "h": 16
+    },
+    "trash_bin": {
+      "x": 144,
+      "y": 16,
+      "w": 16,
+      "h": 16
+    },
+    "bench": {
+      "x": 160,
+      "y": 16,
+      "w": 16,
+      "h": 16
+    },
+    "bus_stop": {
+      "x": 176,
+      "y": 16,
+      "w": 32,
+      "h": 16
+    },
+    "tree_round": {
+      "x": 208,
+      "y": 16,
+      "w": 16,
+      "h": 16
+    },
+    "tree_pine": {
+      "x": 224,
+      "y": 16,
+      "w": 16,
+      "h": 16
+    },
+    "bush": {
+      "x": 240,
+      "y": 16,
+      "w": 16,
+      "h": 16
+    },
+    "flower_bed": {
+      "x": 0,
+      "y": 32,
+      "w": 16,
+      "h": 16
+    },
+    "fountain_0": {
+      "x": 16,
+      "y": 32,
+      "w": 16,
+      "h": 16
+    },
+    "fountain_1": {
+      "x": 32,
+      "y": 32,
+      "w": 16,
+      "h": 16
+    },
+    "fountain_2": {
+      "x": 48,
+      "y": 32,
+      "w": 16,
+      "h": 16
+    },
+    "neon_sign_open_0": {
+      "x": 64,
+      "y": 32,
+      "w": 16,
+      "h": 16
+    },
+    "neon_sign_open_1": {
+      "x": 80,
+      "y": 32,
+      "w": 16,
+      "h": 16
+    },
+    "car_red": {
+      "x": 96,
+      "y": 32,
+      "w": 32,
+      "h": 16
+    },
+    "car_blue": {
+      "x": 128,
+      "y": 32,
+      "w": 32,
+      "h": 16
+    },
+    "taxi": {
+      "x": 160,
+      "y": 32,
+      "w": 32,
+      "h": 16
+    }
+  },
+  "animations": {
+    "traffic_light": [
+      "traffic_light_0",
+      "traffic_light_1",
+      "traffic_light_2"
+    ],
+    "fountain": [
+      "fountain_0",
+      "fountain_1",
+      "fountain_2"
+    ],
+    "neon_sign_open": [
+      "neon_sign_open_0",
+      "neon_sign_open_1"
+    ]
+  }
+}
