@@ -7,6 +7,7 @@ import {
 import {
   BEN_CORTMAN_TAUNTS,
   BEN_PATROL_POS,
+  BEN_SHELTER_DARK_RECT,
   DARK_INDOOR_ZONES,
   EAST_NEIGHBOR_DARK_RECT,
   FRONT_DOOR_POS,
@@ -94,8 +95,12 @@ function getWindowOutwardDir(windowId: WindowId): Vec2 {
   }
 }
 
-function createNightStalker(day: number, slotIndex: number): VampireEntityState {
-  const isUndead = slotIndex % 2 === 0;
+function createNightStalker(
+  day: number,
+  slotIndex: number,
+  finalSiegeActive = false
+): VampireEntityState {
+  const isUndead = finalSiegeActive ? false : slotIndex % 2 === 0;
   const spawnXs = [120, 640, 220, 540, 80, 680];
   const spawnX = spawnXs[slotIndex % spawnXs.length];
   const spawnY = MAP_HEIGHT - 24;
@@ -111,7 +116,11 @@ function createNightStalker(day: number, slotIndex: number): VampireEntityState 
 
   return {
     id: `vamp-night-d${day}-${slotIndex}`,
-    name: isUndead ? 'Morto-Vivo da Rua Cimarron' : 'Infectado Noturno',
+    name: finalSiegeActive
+      ? 'Membro da Nova Sociedade'
+      : isUndead
+        ? 'Morto-Vivo da Rua Cimarron'
+        : 'Infectado Noturno',
     type: isUndead ? 'UNDEAD' : 'LIVING_INFECTED',
     state: 'STALKING',
     pos: { x: spawnX, y: spawnY },
@@ -147,8 +156,8 @@ function ensureNightWave(state: GameState): void {
       name: 'Ben Cortman',
       type: 'BEN_CORTMAN',
       state: 'STALKING',
-      pos: { x: 43 * TILE_SIZE, y: 27 * TILE_SIZE },
-      homePos: { x: 43 * TILE_SIZE, y: 27 * TILE_SIZE },
+      pos: { x: 43.5 * TILE_SIZE, y: 27.5 * TILE_SIZE },
+      homePos: { x: 43.5 * TILE_SIZE, y: 27.5 * TILE_SIZE },
       hp: 180,
       maxHp: 180,
       speed: 50,
@@ -164,6 +173,7 @@ function ensureNightWave(state: GameState): void {
   }
 
   const nightId = getActiveNightId(state);
+  const finalSiege = state.phase2Hooks.ruth.finalSiegeActive;
   const desiredStalkers = Math.min(6, 3 + Math.floor((nightId - 1) / 2));
   const nightPrefix = `vamp-night-d${nightId}-`;
   let activeOrSpawnedNonBen = state.vampires.filter(
@@ -175,8 +185,22 @@ function ensureNightWave(state: GameState): void {
   for (let slot = 0; slot < desiredStalkers && activeOrSpawnedNonBen < desiredStalkers; slot++) {
     const id = `${nightPrefix}${slot}`;
     if (state.vampires.some((v) => v.id === id)) continue;
-    state.vampires.push(createNightStalker(nightId, slot));
+    state.vampires.push(createNightStalker(nightId, slot, finalSiege));
     activeOrSpawnedNonBen += 1;
+  }
+
+  if (finalSiege) {
+    if (state.phase2Hooks.ruth.siegeStartDay === undefined) {
+      state.phase2Hooks.ruth.siegeStartDay = nightId;
+    }
+    const societyPrefix = `vamp-society-d${nightId}-`;
+    for (let slot = 0; slot < 4; slot++) {
+      const id = `${societyPrefix}${slot}`;
+      if (state.vampires.some((v) => v.id === id)) continue;
+      const raider = createNightStalker(nightId, slot, true);
+      raider.id = id;
+      state.vampires.push(raider);
+    }
   }
 }
 
@@ -267,7 +291,7 @@ function handleSunlightExposure(
     return false;
   }
 
-  const justStartedBurning = vampire.state !== 'BURNING_IN_SUN';
+  const justStartedBurning = vampire.sunExposureTimer === 0;
   if (vampire.state !== 'STUNNED' && !vampire.isDragged) {
     vampire.state = 'BURNING_IN_SUN';
   }
@@ -275,7 +299,7 @@ function handleSunlightExposure(
   vampire.actionCooldown = Math.max(0, vampire.actionCooldown - dtSeconds);
 
   if (justStartedBurning || vampire.actionCooldown <= 0) {
-    vampire.actionCooldown = 0.6;
+    vampire.actionCooldown = 0.75;
     bus?.emit('vampire:sunBurn', { vampireId: vampire.id, pos: { ...vampire.pos } });
   }
 
@@ -283,6 +307,9 @@ function handleSunlightExposure(
     applyVampireDamage(vampire, 'SUNLIGHT', vampire.maxHp, 1, bus);
     if (state.survival.draggingVampireId === vampire.id) {
       state.survival.draggingVampireId = null;
+    }
+    if (state.phase2Hooks.sunDiscovered) {
+      state.phase2Hooks.sunTestCompleted = true;
     }
     state.house.corpsesOnSidewalk += 1;
     bus?.emit('narrative:log', {
@@ -353,6 +380,7 @@ function isTileWalkableForVampire(c: number, r: number, state: GameState): boole
     c >= 15 && c <= 28 && r >= 6 && r <= 15 && (c === 15 || c === 28 || r === 6 || r === 15);
   if (isHousePerimeter) {
     if (r === 15 && c === 21) return !state.house.doorBarred || state.house.doorHealth <= 0;
+    if (r === 6 && c === 20) return !state.house.backDoorBarred || state.house.backDoorHealth <= 0;
     if (c === 28 && (r === 12 || r === 13)) return true; // House-to-Garage interior doorway
     const w = state.house.windows;
     if (r === 15 && c === 17) return w['win-front-1'].breached;
@@ -361,7 +389,6 @@ function isTileWalkableForVampire(c: number, r: number, state: GameState): boole
     if (c === 15 && r === 13) return w['win-west-2'].breached;
     if (c === 28 && r === 7) return w['win-east-1'].breached;
     if (r === 6 && c === 23) return w['win-back-1'].breached;
-    // Back door (col 20, row 6) remains sealed to vampires from the yard
     return false;
   }
 
@@ -566,13 +593,133 @@ function moveAlongNavGrid(
   return true;
 }
 
+/**
+ * Pure BFS reachability check over the exact vampire navigation grid.
+ * Returns true iff a vampire can walk from `fromPos` to `toPos` without crossing blocked walls/doors.
+ */
+export function canVampireReach(state: GameState, fromPos: Vec2, toPos: Vec2): boolean {
+  rebuildNavGrid(state);
+  const sc = clampTileCol(fromPos.x);
+  const sr = clampTileRow(fromPos.y);
+  const startIdx = sr * MAP_COLS + sc;
+  const gc = clampTileCol(toPos.x);
+  const gr = clampTileRow(toPos.y);
+  const goalIdx = gr * MAP_COLS + gc;
+
+  if (!navWalkable[startIdx] || !navWalkable[goalIdx]) return false;
+  if (startIdx === goalIdx) return true;
+
+  navVisited.fill(0);
+  let head = 0;
+  let tail = 0;
+  navQueue[tail++] = startIdx;
+  navVisited[startIdx] = 1;
+
+  while (head < tail) {
+    const cur = navQueue[head++];
+    if (cur === goalIdx) return true;
+    const cc = cur % MAP_COLS;
+    const cr = Math.floor(cur / MAP_COLS);
+
+    for (const [dc, dr] of DIRS_8) {
+      const nc = cc + dc;
+      const nr = cr + dr;
+      if (nc < 0 || nc >= MAP_COLS || nr < 0 || nr >= MAP_ROWS) continue;
+      const nIdx = nr * MAP_COLS + nc;
+      if (navVisited[nIdx] || !navWalkable[nIdx]) continue;
+      if (dc !== 0 && dr !== 0) {
+        if (!navWalkable[cr * MAP_COLS + nc] || !navWalkable[nr * MAP_COLS + cc]) {
+          continue;
+        }
+      }
+      navVisited[nIdx] = 1;
+      navQueue[tail++] = nIdx;
+    }
+  }
+  return false;
+}
+
+export interface VampireUpdateOptions {
+  /** Current speed (px/s) when Neville is occupying the Willys Jeep on Cimarron Street. */
+  inJeepSpeed?: number;
+}
+
+const PARKED_JEEP_VULN_SPEED = 35;
+const PARKED_JEEP_ATTACK_REACH_PX = 34;
+
+/**
+ * Applies night-time melee/ramming damage when Neville sits inside a parked or slow Jeep
+ * (`speed < 35 px/s`). Returns true if an attack landed this tick.
+ */
+export function applyParkedJeepNightAttack(
+  state: GameState,
+  vampire: VampireEntityState,
+  jeepPos: Vec2,
+  jeepSpeed: number,
+  bus?: TypedEventBus
+): boolean {
+  if (
+    jeepSpeed >= PARKED_JEEP_VULN_SPEED ||
+    vampire.state === 'DEAD' ||
+    vampire.state === 'COMA_DAY' ||
+    vampire.state === 'STUNNED' ||
+    vampire.actionCooldown > 0
+  ) {
+    return false;
+  }
+
+  const dx = jeepPos.x - vampire.pos.x;
+  const dy = jeepPos.y - vampire.pos.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist > PARKED_JEEP_ATTACK_REACH_PX) {
+    return false;
+  }
+
+  vampire.actionCooldown = CONTACT_ATTACK_COOLDOWN_SECONDS;
+  state.phase2Hooks.jeep.condition = Math.max(0, state.phase2Hooks.jeep.condition - 4);
+  const dmg = vampire.type === 'LIVING_INFECTED' ? 7 : 10;
+  state.survival.hp = Math.max(0, state.survival.hp - dmg);
+
+  const len = dist > 1e-6 ? dist : 1;
+  bus?.emit('combat:playerHurt', {
+    amount: dmg,
+    sourceId: vampire.id,
+    pos: { ...jeepPos },
+    fromDir: { x: dx / len, y: dy / len }
+  });
+  bus?.emit('survival:changed', {
+    hp: state.survival.hp,
+    sanity: state.survival.sanity,
+    hunger: state.survival.hunger,
+    thirst: state.survival.thirst,
+    stamina: state.survival.stamina
+  });
+  bus?.emit('narrative:log', {
+    text: `${vampire.name} golpeou o jipe parado na escuridão! (-${dmg} Saúde, Lataria ${Math.round(state.phase2Hooks.jeep.condition)}%)`,
+    severity: 'danger',
+    timestamp: formatClock(state.time.timeOfDayMinutes)
+  });
+
+  if (state.survival.hp <= 0 && state.survival.alive) {
+    state.survival.alive = false;
+    state.survival.gameOverReason = 'DIED';
+    bus?.emit('survival:gameOver', {
+      reason: 'DIED',
+      day: state.time.day
+    });
+  }
+  return true;
+}
+
 function runBreachPursue(
   state: GameState,
   vampire: VampireEntityState,
   playerPos: Vec2,
   dtSeconds: number,
   breachEntry: string | null,
-  bus?: TypedEventBus
+  bus?: TypedEventBus,
+  suppressPlayerDamage = false,
+  inJeepSpeed?: number
 ): void {
   vampire.state = 'BREACH_PURSUE';
 
@@ -580,6 +727,13 @@ function runBreachPursue(
     vampire.isInsideHouse = true;
     if (breachEntry) {
       bus?.emit('vampire:invaded', { vampireId: vampire.id, entry: breachEntry });
+      if (suppressPlayerDamage) {
+        bus?.emit('narrative:log', {
+          text: `Alerta: ${vampire.name} invadiu a casa na Rua Cimarron na sua ausência!`,
+          severity: 'danger',
+          timestamp: formatClock(state.time.timeOfDayMinutes)
+        });
+      }
     }
   }
 
@@ -587,8 +741,24 @@ function runBreachPursue(
   const nowInside = isInsideNevilleProperty(vampire.pos);
   if (nowInside && !vampire.isInsideHouse && breachEntry) {
     bus?.emit('vampire:invaded', { vampireId: vampire.id, entry: breachEntry });
+    if (suppressPlayerDamage) {
+      bus?.emit('narrative:log', {
+        text: `Alerta: ${vampire.name} invadiu a casa na Rua Cimarron na sua ausência!`,
+        severity: 'danger',
+        timestamp: formatClock(state.time.timeOfDayMinutes)
+      });
+    }
   }
   vampire.isInsideHouse = nowInside;
+
+  if (suppressPlayerDamage) {
+    return;
+  }
+
+  if (inJeepSpeed !== undefined) {
+    applyParkedJeepNightAttack(state, vampire, playerPos, inJeepSpeed, bus);
+    return;
+  }
 
   if (!moved) {
     return;
@@ -603,7 +773,16 @@ function runBreachPursue(
     const damage =
       vampire.type === 'BEN_CORTMAN' ? 18 : vampire.type === 'UNDEAD' ? 14 : 10;
     state.survival.hp = Math.max(0, state.survival.hp - damage);
-    bus?.emit('combat:playerHurt', { amount: damage, sourceId: vampire.id });
+    const dx = playerPos.x - vampire.pos.x;
+    const dy = playerPos.y - vampire.pos.y;
+    const dLen = Math.hypot(dx, dy);
+    const fromDir: Vec2 = dLen > 1e-6 ? { x: dx / dLen, y: dy / dLen } : { x: 0, y: 1 };
+    bus?.emit('combat:playerHurt', {
+      amount: damage,
+      sourceId: vampire.id,
+      pos: { ...playerPos },
+      fromDir
+    });
     bus?.emit('survival:changed', {
       hp: state.survival.hp,
       sanity: state.survival.sanity,
@@ -622,13 +801,6 @@ function runBreachPursue(
     }
   }
 }
-
-const BEN_SHELTER_RECT: Rect = {
-  x: 41 * TILE_SIZE,
-  y: 26 * TILE_SIZE,
-  width: 5 * TILE_SIZE,
-  height: 4 * TILE_SIZE
-};
 
 function routeOutOfNeighborShelter(
   vampire: VampireEntityState,
@@ -649,7 +821,7 @@ function routeOutOfNeighborShelter(
     moveAlongNavGrid(vampire.pos, { x: 40.5 * TILE_SIZE, y: 15.2 * TILE_SIZE }, vampire.speed * dtSeconds);
     return true;
   }
-  if (isPointInRect(vampire.pos, BEN_SHELTER_RECT) && !isPointInRect(playerPos, BEN_SHELTER_RECT)) {
+  if (isPointInRect(vampire.pos, BEN_SHELTER_DARK_RECT) && !isPointInRect(playerPos, BEN_SHELTER_DARK_RECT)) {
     moveAlongNavGrid(vampire.pos, { x: 43.5 * TILE_SIZE, y: 25.2 * TILE_SIZE }, vampire.speed * dtSeconds);
     return true;
   }
@@ -760,12 +932,14 @@ export function updateVampires(
   dtSeconds: number,
   darkZones: readonly Rect[] = DARK_INDOOR_ZONES,
   playerPos: Vec2 = { x: FRONT_DOOR_POS.x, y: FRONT_DOOR_POS.y - 32 },
-  bus?: TypedEventBus
+  bus?: TypedEventBus,
+  options?: VampireUpdateOptions
 ): void {
   if (dtSeconds <= 0) return;
 
   const nightActive = isNightWaveActive(state);
   const sunLethal = isSunLethal(state);
+  const playerAway = state.phase2Hooks.currentLocation !== 'CIMARRON';
 
   if (nightActive) {
     ensureNightWave(state);
@@ -778,18 +952,31 @@ export function updateVampires(
     (w) => w.breached || w.woodHealth <= 0
   );
   const doorOpen = !state.house.doorBarred || state.house.doorHealth <= 0;
-  const houseBreached = doorOpen || Boolean(breachedWindow);
-  const breachEntry = doorOpen ? 'front_door' : breachedWindow ? breachedWindow.id : null;
-  const playerOutside = !isInsideNevilleProperty(playerPos);
+  const backDoorOpen = !state.house.backDoorBarred || state.house.backDoorHealth <= 0;
+  const houseBreached = doorOpen || backDoorOpen || Boolean(breachedWindow);
+  const breachEntry = doorOpen
+    ? 'front_door'
+    : backDoorOpen
+      ? 'back_door'
+      : breachedWindow
+        ? breachedWindow.id
+        : null;
+  const playerOutside = !playerAway && !isInsideNevilleProperty(playerPos);
   const saboteurId = !sunLethal ? pickGeneratorSaboteurId(state) : null;
 
   for (const v of state.vampires) {
     if (v.state === 'DEAD') continue;
 
+    // Clear residual sunburn accumulation once sunlight ends at dusk/nightfall.
+    if (!sunLethal && v.sunExposureTimer > 0) {
+      v.sunExposureTimer = 0;
+    }
+
     // Dragged comatose vampire follows Neville and burns if dragged into lethal sunlight; wakes up at nightfall.
     if (v.isDragged) {
       if (!sunLethal) {
         v.isDragged = false;
+        v.sunExposureTimer = 0;
         if (state.survival.draggingVampireId === v.id) {
           state.survival.draggingVampireId = null;
         }
@@ -867,7 +1054,7 @@ export function updateVampires(
 
     v.actionCooldown = Math.max(0, v.actionCooldown - dtSeconds);
 
-    if (v.type === 'BEN_CORTMAN') {
+    if (v.type === 'BEN_CORTMAN' && !playerAway) {
       updateBenCortmanTaunt(state, v, dtSeconds, bus);
     }
 
@@ -913,7 +1100,16 @@ export function updateVampires(
 
     if (v.type === 'BEN_CORTMAN') {
       if (houseBreached || playerOutside) {
-        runBreachPursue(state, v, playerPos, dtSeconds, breachEntry, bus);
+        runBreachPursue(
+          state,
+          v,
+          playerPos,
+          dtSeconds,
+          breachEntry,
+          bus,
+          playerAway,
+          options?.inJeepSpeed
+        );
       } else {
         v.state = 'STALKING';
         v.isInsideHouse = false;
@@ -927,7 +1123,16 @@ export function updateVampires(
     }
 
     if (houseBreached || playerOutside) {
-      runBreachPursue(state, v, playerPos, dtSeconds, breachEntry, bus);
+      runBreachPursue(
+        state,
+        v,
+        playerPos,
+        dtSeconds,
+        breachEntry,
+        bus,
+        playerAway,
+        options?.inJeepSpeed
+      );
       continue;
     }
 
@@ -939,7 +1144,8 @@ export function updateVampires(
 export function startOrStopDraggingVampire(
   state: GameState,
   playerPos: Vec2,
-  bus?: TypedEventBus
+  bus?: TypedEventBus,
+  wallRectsOverride?: readonly Rect[]
 ): boolean {
   if (state.survival.draggingVampireId !== null) {
     const dragged = state.vampires.find((v) => v.id === state.survival.draggingVampireId);
@@ -955,13 +1161,26 @@ export function startOrStopDraggingVampire(
     return true;
   }
 
+  if (!state.phase2Hooks.sunDiscovered) {
+    bus?.emit('narrative:log', {
+      text: 'Você ainda não sabe o que a luz solar faz aos corpos. Visite a Cripta de Virgínia no Cemitério primeiro.',
+      severity: 'info',
+      timestamp: formatClock(state.time.timeOfDayMinutes)
+    });
+    return false;
+  }
+
   let closest: VampireEntityState | null = null;
   let closestDist = Infinity;
 
   for (const v of state.vampires) {
     if (v.state !== 'COMA_DAY') continue;
     const d = distance(v.pos, playerPos);
-    if (d <= DRAG_RANGE_PX && d < closestDist && hasLineOfSight(playerPos, v.pos, state)) {
+    if (
+      d <= DRAG_RANGE_PX &&
+      d < closestDist &&
+      hasLineOfSight(playerPos, v.pos, state, false, wallRectsOverride)
+    ) {
       closestDist = d;
       closest = v;
     }
