@@ -8,48 +8,60 @@ export interface PlayerActorOptions {
   spriteSheet: ex.SpriteSheet;
   getState: () => GameState;
   onInteract: () => void;
+  onSecondaryInteract?: () => void;
   onToggleDrag: () => void;
   onAttack: (aimDir: Vec2) => void;
   onSelectTool: (tool: EquippedTool) => void;
   onMoveStep?: (dtSeconds: number, sprinting: boolean) => void;
+  bounds?: { width: number; height: number };
 }
 
 const BASE_WALK_SPEED = 78;
 const SPRINT_MULTIPLIER = 1.38;
 const DRAG_SPEED_MULTIPLIER = 0.72;
+const HURT_FLASH_DURATION = 0.32; // <= 0.4s brief hurt blink ONLY on hurt
 
 export class PlayerActor extends ex.Actor {
   private readonly anims: CharacterAnimationSet;
   private readonly opts: PlayerActorOptions;
+  private readonly maxBoundX: number;
+  private readonly maxBoundY: number;
   private pointerSub: ex.Subscription | null = null;
 
   public facing: Direction = 'down';
+  private activeGraphic: ex.Graphic | null = null;
   private hurtFlashTimer = 0;
   private wobblePhase = 0;
-  private lastPointerWorld: ex.Vector | null = null;
-  private pointerMoveSub: ex.Subscription | null = null;
 
   constructor(options: PlayerActorOptions) {
     super({
       name: 'robert-neville',
       pos: options.pos.clone(),
       z: 20,
-      collider: ex.Shape.Box(10, 10),
+      collider: ex.Shape.Box(8, 8),
       collisionType: ex.CollisionType.Active
     });
     this.opts = options;
+    this.maxBoundX = options.bounds?.width ?? MAP_WIDTH;
+    this.maxBoundY = options.bounds?.height ?? MAP_HEIGHT;
     this.anims = buildCharacterAnimations(options.spriteSheet, 145);
   }
 
-  override onInitialize(engine: ex.Engine): void {
-    this.graphics.use(this.anims.idle.down);
+  private useGraphic(next: ex.Graphic): void {
+    if (this.activeGraphic === next) return;
+    if (this.activeGraphic) {
+      this.activeGraphic.tint = undefined;
+    }
+    this.activeGraphic = next;
+    this.graphics.use(next);
+  }
 
-    this.pointerMoveSub = engine.input.pointers.primary.on('move', (evt) => {
-      this.lastPointerWorld = evt.worldPos;
-    });
+  override onInitialize(engine: ex.Engine): void {
+    this.useGraphic(this.anims.idle.down);
 
     this.pointerSub = engine.input.pointers.primary.on('down', (evt) => {
       if (evt.button !== ex.PointerButton.Left) return;
+      if (!this.scene || this.scene !== engine.currentScene) return;
       const target = evt.nativeEvent.target;
       if (target instanceof HTMLElement && target.tagName !== 'CANVAS') {
         return;
@@ -57,7 +69,6 @@ export class PlayerActor extends ex.Actor {
       const state = this.opts.getState();
       if (!state.started || state.paused || !state.survival.alive) return;
 
-      this.lastPointerWorld = evt.worldPos;
       const dx = evt.worldPos.x - this.pos.x;
       const dy = evt.worldPos.y - this.pos.y;
       const len = Math.hypot(dx, dy);
@@ -71,12 +82,18 @@ export class PlayerActor extends ex.Actor {
   override onPreKill(): void {
     this.pointerSub?.close();
     this.pointerSub = null;
-    this.pointerMoveSub?.close();
-    this.pointerMoveSub = null;
   }
 
   public flashHurt(): void {
-    this.hurtFlashTimer = 0.22;
+    this.hurtFlashTimer = HURT_FLASH_DURATION;
+  }
+
+  public resetVisualState(): void {
+    this.hurtFlashTimer = 0;
+    this.graphics.opacity = 1;
+    if (this.activeGraphic) {
+      this.activeGraphic.tint = undefined;
+    }
   }
 
   public getFacingVector(): Vec2 {
@@ -110,42 +127,44 @@ export class PlayerActor extends ex.Actor {
 
     if (!state.started || state.paused || !state.survival.alive) {
       this.vel.setTo(0, 0);
-      this.graphics.use(this.anims.idle[this.facing]);
+      this.useGraphic(this.anims.idle[this.facing]);
+      if (!state.started || !state.survival.alive) {
+        this.hurtFlashTimer = 0;
+      }
+      this.graphics.opacity = 1;
+      if (this.activeGraphic) {
+        this.activeGraphic.tint = undefined;
+      }
       return;
     }
 
     const kb = engine.input.keyboard;
 
-    // Tool switching (1 / 2 / 3)
+    // Tool switching (1 / 2 / 3 / 4)
     if (kb.wasPressed(ex.Keys.Digit1) || kb.wasPressed(ex.Keys.Num1)) {
       this.opts.onSelectTool('stake_hammer');
     } else if (kb.wasPressed(ex.Keys.Digit2) || kb.wasPressed(ex.Keys.Num2)) {
       this.opts.onSelectTool('pistol');
     } else if (kb.wasPressed(ex.Keys.Digit3) || kb.wasPressed(ex.Keys.Num3)) {
       this.opts.onSelectTool('repair_hammer');
+    } else if (kb.wasPressed(ex.Keys.Digit4) || kb.wasPressed(ex.Keys.Num4)) {
+      this.opts.onSelectTool('syringe');
     }
 
-    // Contextual interact (E) & Drag/drop (F)
+    // Contextual interact (E), Hang Garlic (G) & Drag/drop (F)
     if (kb.wasPressed(ex.Keys.E)) {
       this.opts.onInteract();
+    }
+    if (kb.wasPressed(ex.Keys.G)) {
+      this.opts.onSecondaryInteract?.();
     }
     if (kb.wasPressed(ex.Keys.F)) {
       this.opts.onToggleDrag();
     }
 
-    // Space attack (aims toward facing or last pointer if close)
+    // Space attack (aims straight along current keyboard facing direction)
     if (kb.wasPressed(ex.Keys.Space)) {
-      let aimDir = this.getFacingVector();
-      if (state.survival.equippedTool === 'pistol' && this.lastPointerWorld) {
-        const pdx = this.lastPointerWorld.x - this.pos.x;
-        const pdy = this.lastPointerWorld.y - this.pos.y;
-        const plen = Math.hypot(pdx, pdy);
-        if (plen > 4) {
-          aimDir = { x: pdx / plen, y: pdy / plen };
-          this.faceVector(aimDir.x, aimDir.y);
-        }
-      }
-      this.opts.onAttack(aimDir);
+      this.opts.onAttack(this.getFacingVector());
     }
 
     // Movement vector (WASD + Arrows)
@@ -193,23 +212,31 @@ export class PlayerActor extends ex.Actor {
       this.vel.setTo(nx * speed, ny * speed);
       const anim = this.anims.walk[this.facing];
       anim.speed = holdingSprint ? 1.35 : state.survival.moveSpeedMultiplier;
-      this.graphics.use(anim);
+      this.useGraphic(anim);
       this.opts.onMoveStep?.(dt, holdingSprint);
     } else {
       this.vel.setTo(0, 0);
-      this.graphics.use(this.anims.idle[this.facing]);
+      this.useGraphic(this.anims.idle[this.facing]);
     }
 
     // Clamp to playable world bounds
-    this.pos.x = Math.max(8, Math.min(MAP_WIDTH - 8, this.pos.x));
-    this.pos.y = Math.max(8, Math.min(MAP_HEIGHT - 8, this.pos.y));
+    this.pos.x = Math.max(8, Math.min(this.maxBoundX - 8, this.pos.x));
+    this.pos.y = Math.max(8, Math.min(this.maxBoundY - 8, this.pos.y));
 
-    // Visual hurt flash without per-frame Color allocation
+    // Visual hurt flash & brief blink ONLY while hurtFlashTimer > 0 (<= 0.4s); never while walking
     const currentGraphic = this.graphics.current;
-    if (currentGraphic) {
-      currentGraphic.tint = this.hurtFlashTimer > 0 ? HURT_TINT : undefined;
+    if (this.hurtFlashTimer > 0) {
+      if (currentGraphic) {
+        currentGraphic.tint = HURT_TINT;
+      }
+      this.graphics.opacity = Math.floor(this.hurtFlashTimer * 24) % 2 === 0 ? 0.52 : 1;
+    } else {
+      if (currentGraphic) {
+        currentGraphic.tint = undefined;
+      }
+      this.graphics.opacity = 1;
     }
   }
 }
 
-const HURT_TINT = ex.Color.fromRGB(255, 110, 110);
+const HURT_TINT = ex.Color.fromRGB(255, 92, 92);
