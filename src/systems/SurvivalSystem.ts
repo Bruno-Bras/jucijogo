@@ -9,7 +9,7 @@ import { clampStat, emitSurvivalChanged, logNarrative } from './systemHelpers';
 
 export type ConsumeItemId = Extract<
   ItemId,
-  'whiskey' | 'canned_food' | 'frozen_steak' | 'water_bottle' | 'bandage'
+  'whiskey' | 'canned_food' | 'frozen_steak' | 'water_bottle' | 'bandage' | 'milk_can'
 >;
 
 export interface SurvivalUpdateOptions {
@@ -240,6 +240,12 @@ export function consumeItem(state: GameState, itemId: ConsumeItemId, bus: TypedE
     case 'bandage': {
       state.survival.hp = clampStat(state.survival.hp + 35);
       logNarrative(state, bus, 'Você aplicou curativos e iodo nos ferimentos (+35 Saúde).', 'info');
+      break;
+    }
+    case 'milk_can': {
+      state.survival.thirst = clampStat(state.survival.thirst + 25);
+      state.survival.hunger = clampStat(state.survival.hunger + 15);
+      logNarrative(state, bus, 'Você bebeu leite condensado (+25 Sede, +15 Fome).', 'info');
       break;
     }
   }

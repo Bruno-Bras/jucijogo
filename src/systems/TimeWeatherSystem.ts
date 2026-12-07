@@ -15,7 +15,10 @@ import {
 } from '../core/constants';
 import type { TypedEventBus } from '../core/eventBus';
 import type { DayPhase, GameState, WeatherType, WindowDefense } from '../core/types';
+import { syncCampaignAct, triggerLegendEnding } from './CampaignSystem';
+import { advanceDogDay, spawnDogIfReady } from './DogSystem';
 import { updateHouseSystems } from './HouseDefenseSystem';
+import { spawnRuthIfReady } from './RuthSystem';
 import { emitSurvivalChanged, logNarrative } from './systemHelpers';
 
 const WEATHER_LABELS: Record<WeatherType, string> = {
@@ -103,6 +106,10 @@ function applyNewDayWorldUpdates(state: GameState, bus: TypedEventBus): void {
   }
 
   state.house.garlicPlantsReady = Math.min(GREENHOUSE_MAX_PLANTS, state.house.garlicPlantsReady + 2);
+  state.phase2Hooks.lootedLocationsToday = [];
+  syncCampaignAct(state, bus);
+  advanceDogDay(state, bus);
+  spawnRuthIfReady(state, bus);
 }
 
 /**
@@ -147,7 +154,19 @@ export function updateTimeWeather(state: GameState, dtSeconds: number, bus: Type
     if (hasHangover) {
       bus.emit('survival:hangoverTriggered', { wakeMinute: Math.floor(state.time.timeOfDayMinutes) });
     }
+    if (
+      state.phase2Hooks.ruth.finalSiegeActive &&
+      state.vampires.some((v) => v.id.startsWith('vamp-society-'))
+    ) {
+      state.phase2Hooks.ruth.siegeSurvivedDawn = true;
+      triggerLegendEnding(state, bus);
+    }
     emitSurvivalChanged(state, bus);
+  }
+
+  if (state.time.isDaylight) {
+    spawnDogIfReady(state, bus);
+    spawnRuthIfReady(state, bus);
   }
 
   if (newPhase !== prevPhase) {
@@ -188,11 +207,21 @@ export function sleepUntilDawn(state: GameState, isHouseSafe: boolean, bus: Type
     return false;
   }
 
+  if (state.phase2Hooks.ruth.finalSiegeActive) {
+    logNarrative(
+      state,
+      bus,
+      'A Nova Sociedade cercou a Rua Cimarron! Você não pode dormir durante o cerco final — resista até o amanhecer.',
+      'danger'
+    );
+    return false;
+  }
+
   if (!isHouseSafe) {
     logNarrative(
       state,
       bus,
-      'A casa não está segura para dormir! Tranque a barra da porta e repare todas as janelas violadas.',
+      'A casa não está segura para dormir! Tranque a barra da porta da frente e da porta dos fundos, feche a garagem e repare todas as janelas violadas.',
       'warning'
     );
     return false;
