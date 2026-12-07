@@ -82,7 +82,7 @@ export const INTERIOR_ASSET_URLS = {
   blood_spatter: encodeURI(`${INT_BASE}/Blood spatter.png`)
 } as const;
 
-export type CharacterKey = keyof typeof CHARACTER_ASSET_URLS;
+export type CharacterKey = keyof typeof CHARACTER_ASSET_URLS | 'dog' | 'ruth';
 export type ExteriorKey = keyof typeof EXTERIOR_ASSET_URLS;
 export type PropKey = keyof typeof PROP_ASSET_URLS;
 export type IconKey = keyof typeof ICON_ASSET_URLS;
@@ -117,7 +117,20 @@ export type ProceduralPropKey =
   | 'sink_kitchen'
   | 'bath_meds'
   | 'peephole_eye'
-  | 'rock_projectile';
+  | 'rock_projectile'
+  | 'jeep_willy'
+  | 'jeep_headlights'
+  | 'microscope'
+  | 'milk_bowl'
+  | 'icon_syringe'
+  | 'icon_book'
+  | 'icon_blood_vial'
+  | 'icon_milk_bowl'
+  | 'muzzle_flash'
+  | 'impact_spark'
+  | 'impact_blood'
+  | 'stake_swing'
+  | 'stun_stars';
 
 export interface CharacterAnimationSet {
   idle: Record<Direction, ex.Sprite>;
@@ -239,7 +252,146 @@ function drawFallbackCharacterSheet(
   }
 }
 
+function drawDogCharacterSheet(ctx: CanvasRenderingContext2D): void {
+  // 4x4 grid of 16x16 (row 0=down, 1=left, 2=right, 3=up)
+  const fur = '#b5844e';
+  const furDark = '#875c32';
+  const furLight = '#d6ad78';
+  const ear = '#6b4523';
+  const nose = '#1c1816';
+
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 4; col++) {
+      const ox = col * 16;
+      const oy = row * 16;
+      const stride = col === 1 ? -1 : col === 3 ? 1 : 0;
+      const tailWag = col === 1 ? -1 : col === 3 ? 1 : 0;
+
+      // Ground shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.32)';
+      ctx.fillRect(ox + 3, oy + 13, 10, 2);
+
+      if (row === 0) {
+        // Facing DOWN
+        // Tail peeking behind
+        ctx.fillStyle = furDark;
+        ctx.fillRect(ox + 7 + tailWag, oy + 4, 2, 2);
+        // Body
+        ctx.fillStyle = fur;
+        ctx.fillRect(ox + 5, oy + 6, 6, 6);
+        ctx.fillStyle = furLight;
+        ctx.fillRect(ox + 6, oy + 8, 4, 3);
+        // Paws
+        ctx.fillStyle = furDark;
+        ctx.fillRect(ox + 5, oy + 11 + (stride > 0 ? 1 : 0), 2, 2);
+        ctx.fillRect(ox + 9, oy + 11 + (stride < 0 ? 1 : 0), 2, 2);
+        // Head + floppy ears
+        ctx.fillStyle = ear;
+        ctx.fillRect(ox + 3, oy + 5, 2, 4);
+        ctx.fillRect(ox + 11, oy + 5, 2, 4);
+        ctx.fillStyle = fur;
+        ctx.fillRect(ox + 5, oy + 4, 6, 5);
+        // Eyes + snout
+        ctx.fillStyle = nose;
+        ctx.fillRect(ox + 6, oy + 6, 1, 1);
+        ctx.fillRect(ox + 9, oy + 6, 1, 1);
+        ctx.fillStyle = furLight;
+        ctx.fillRect(ox + 6, oy + 7, 4, 2);
+        ctx.fillStyle = nose;
+        ctx.fillRect(ox + 7, oy + 8, 2, 1);
+      } else if (row === 1) {
+        // Facing LEFT
+        // Tail on right
+        ctx.fillStyle = furDark;
+        ctx.fillRect(ox + 12, oy + 5 + tailWag, 2, 3);
+        // Body
+        ctx.fillStyle = fur;
+        ctx.fillRect(ox + 5, oy + 7, 8, 4);
+        ctx.fillStyle = furLight;
+        ctx.fillRect(ox + 6, oy + 9, 5, 2);
+        // Legs
+        ctx.fillStyle = furDark;
+        ctx.fillRect(ox + 5 + stride, oy + 11, 2, 3);
+        ctx.fillRect(ox + 10 - stride, oy + 11, 2, 3);
+        // Head on left
+        ctx.fillStyle = fur;
+        ctx.fillRect(ox + 2, oy + 5, 5, 4);
+        ctx.fillStyle = ear;
+        ctx.fillRect(ox + 5, oy + 5, 2, 3);
+        ctx.fillStyle = nose;
+        ctx.fillRect(ox + 2, oy + 7, 1, 1);
+        ctx.fillRect(ox + 4, oy + 6, 1, 1);
+      } else if (row === 2) {
+        // Facing RIGHT
+        // Tail on left
+        ctx.fillStyle = furDark;
+        ctx.fillRect(ox + 2, oy + 5 + tailWag, 2, 3);
+        // Body
+        ctx.fillStyle = fur;
+        ctx.fillRect(ox + 3, oy + 7, 8, 4);
+        ctx.fillStyle = furLight;
+        ctx.fillRect(ox + 5, oy + 9, 5, 2);
+        // Legs
+        ctx.fillStyle = furDark;
+        ctx.fillRect(ox + 4 + stride, oy + 11, 2, 3);
+        ctx.fillRect(ox + 9 - stride, oy + 11, 2, 3);
+        // Head on right
+        ctx.fillStyle = fur;
+        ctx.fillRect(ox + 9, oy + 5, 5, 4);
+        ctx.fillStyle = ear;
+        ctx.fillRect(ox + 9, oy + 5, 2, 3);
+        ctx.fillStyle = nose;
+        ctx.fillRect(ox + 13, oy + 7, 1, 1);
+        ctx.fillRect(ox + 11, oy + 6, 1, 1);
+      } else {
+        // Facing UP
+        // Head & ears
+        ctx.fillStyle = ear;
+        ctx.fillRect(ox + 4, oy + 4, 2, 3);
+        ctx.fillRect(ox + 10, oy + 4, 2, 3);
+        ctx.fillStyle = fur;
+        ctx.fillRect(ox + 5, oy + 3, 6, 4);
+        // Body
+        ctx.fillStyle = fur;
+        ctx.fillRect(ox + 5, oy + 6, 6, 6);
+        ctx.fillStyle = furDark;
+        ctx.fillRect(ox + 6, oy + 7, 4, 3);
+        // Paws
+        ctx.fillRect(ox + 5, oy + 11 + (stride > 0 ? 1 : 0), 2, 2);
+        ctx.fillRect(ox + 9, oy + 11 + (stride < 0 ? 1 : 0), 2, 2);
+        // Tail wagging
+        ctx.fillStyle = furLight;
+        ctx.fillRect(ox + 7 + tailWag, oy + 10, 2, 3);
+      }
+    }
+  }
+}
+
+function drawRuthCharacterSheet(ctx: CanvasRenderingContext2D): void {
+  // 4x4 grid of 16x16: Ruth (1976 pale survivor in weathered olive-rose trench coat, dark shoulder hair)
+  drawFallbackCharacterSheet(ctx, '#7a585c', '#e0c6b2', '#261d1c', '#b59a8e');
+  // Add longer dark hair framing shoulders on each frame
+  ctx.fillStyle = '#261d1c';
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 4; col++) {
+      const ox = col * 16;
+      const oy = row * 16;
+      ctx.fillRect(ox + 4, oy + 2, 1, 5);
+      ctx.fillRect(ox + 11, oy + 2, 1, 5);
+      if (row === 3) {
+        ctx.fillRect(ox + 5, oy + 3, 6, 4);
+      }
+    }
+  }
+}
+
 function createProceduralCharacterFallback(key: CharacterKey): ex.ImageSource {
+  if (key === 'dog') {
+    return makeFallbackImageSource(64, 64, drawDogCharacterSheet);
+  }
+  if (key === 'ruth') {
+    return makeFallbackImageSource(64, 64, drawRuthCharacterSheet);
+  }
   if (key === 'survivor_jake') {
     return makeFallbackImageSource(64, 64, (ctx) =>
       drawFallbackCharacterSheet(ctx, '#4b5c49', '#d8b498', '#3c2a21', '#7d8a6e')
@@ -699,6 +851,303 @@ function buildProceduralSprites(): Record<ProceduralPropKey, ex.Canvas> {
       ctx.fillRect(1, 2, 6, 4);
       ctx.fillStyle = '#8c857c';
       ctx.fillRect(2, 2, 2, 2);
+    }),
+
+    // Military Willys Jeep (32x48 top-down facing UP/north, rotatable)
+    jeep_willy: makeCachedCanvas(32, 48, (ctx) => {
+      // Soft ground shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.34)';
+      ctx.fillRect(2, 3, 28, 44);
+
+      // 4 rugged tires protruding slightly at wheel wells
+      ctx.fillStyle = '#181a1c';
+      ctx.fillRect(2, 7, 4, 10);
+      ctx.fillRect(26, 7, 4, 10);
+      ctx.fillRect(2, 31, 4, 10);
+      ctx.fillRect(26, 31, 4, 10);
+      ctx.fillStyle = '#2e3136';
+      ctx.fillRect(3, 9, 2, 2);
+      ctx.fillRect(27, 9, 2, 2);
+      ctx.fillRect(3, 33, 2, 2);
+      ctx.fillRect(27, 33, 2, 2);
+
+      // Front steel bumper
+      ctx.fillStyle = '#2d3133';
+      ctx.fillRect(5, 2, 22, 3);
+      ctx.fillStyle = '#53595c';
+      ctx.fillRect(6, 2, 20, 1);
+
+      // Main military olive drab body
+      ctx.fillStyle = '#3d472e';
+      ctx.fillRect(5, 5, 22, 39);
+      ctx.fillStyle = '#4f5c3b';
+      ctx.fillRect(6, 6, 20, 37);
+
+      // Front hood & iconic slotted Willys grille
+      ctx.fillStyle = '#5e6d47';
+      ctx.fillRect(8, 6, 16, 12);
+      ctx.fillStyle = '#2a3020';
+      for (let gx = 9; gx <= 21; gx += 2) {
+        ctx.fillRect(gx, 5, 1, 3);
+      }
+      // Hood center seam
+      ctx.fillStyle = '#3d472e';
+      ctx.fillRect(15, 8, 2, 9);
+
+      // Headlights (bright warm lenses)
+      ctx.fillStyle = '#ffe999';
+      ctx.fillRect(7, 4, 3, 2);
+      ctx.fillRect(22, 4, 3, 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(8, 4, 1, 1);
+      ctx.fillRect(23, 4, 1, 1);
+
+      // Windshield frame & dusty glass
+      ctx.fillStyle = '#2f3624';
+      ctx.fillRect(6, 18, 20, 5);
+      ctx.fillStyle = '#6f8994';
+      ctx.fillRect(8, 19, 16, 3);
+      ctx.fillStyle = '#9bb5bf';
+      ctx.fillRect(9, 19, 5, 1);
+      ctx.fillRect(18, 20, 4, 1);
+
+      // Open cockpit interior
+      ctx.fillStyle = '#272c1e';
+      ctx.fillRect(7, 23, 18, 18);
+
+      // Steering wheel (left side)
+      ctx.fillStyle = '#141614';
+      ctx.fillRect(9, 24, 4, 2);
+
+      // Front olive-tan canvas seats
+      ctx.fillStyle = '#6e5c3e';
+      ctx.fillRect(8, 27, 6, 5);
+      ctx.fillRect(18, 27, 6, 5);
+      ctx.fillStyle = '#54452e';
+      ctx.fillRect(8, 31, 6, 1);
+      ctx.fillRect(18, 31, 6, 1);
+
+      // Rear cargo / bench
+      ctx.fillStyle = '#5e4f35';
+      ctx.fillRect(9, 35, 14, 5);
+
+      // Rollbar / frame rails
+      ctx.fillStyle = '#333b27';
+      ctx.fillRect(6, 23, 2, 20);
+      ctx.fillRect(24, 23, 2, 20);
+      ctx.fillRect(6, 41, 20, 2);
+
+      // Rear-mounted spare tire + red jerrycan
+      ctx.fillStyle = '#1b1d1f';
+      ctx.fillRect(11, 43, 8, 4);
+      ctx.fillStyle = '#3c4247';
+      ctx.fillRect(13, 44, 4, 2);
+      ctx.fillStyle = '#8f2d24';
+      ctx.fillRect(20, 43, 4, 3);
+      ctx.fillStyle = '#c44538';
+      ctx.fillRect(21, 43, 2, 1);
+    }),
+
+    jeep_headlights: makeCachedCanvas(48, 56, (ctx) => {
+      const leftBeam = ctx.createLinearGradient(14, 56, 8, 0);
+      leftBeam.addColorStop(0, 'rgba(255, 236, 165, 0.42)');
+      leftBeam.addColorStop(1, 'rgba(255, 236, 165, 0)');
+      ctx.fillStyle = leftBeam;
+      ctx.beginPath();
+      ctx.moveTo(12, 56);
+      ctx.lineTo(18, 56);
+      ctx.lineTo(22, 0);
+      ctx.lineTo(0, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      const rightBeam = ctx.createLinearGradient(34, 56, 40, 0);
+      rightBeam.addColorStop(0, 'rgba(255, 236, 165, 0.42)');
+      rightBeam.addColorStop(1, 'rgba(255, 236, 165, 0)');
+      ctx.fillStyle = rightBeam;
+      ctx.beginPath();
+      ctx.moveTo(30, 56);
+      ctx.lineTo(36, 56);
+      ctx.lineTo(48, 0);
+      ctx.lineTo(26, 0);
+      ctx.closePath();
+      ctx.fill();
+    }),
+
+    // 1970s 3-stage laboratory microscope prop on workbench
+    microscope: makeCachedCanvas(16, 16, (ctx) => {
+      // Base horseshoe stand
+      ctx.fillStyle = '#252a30';
+      ctx.fillRect(3, 12, 10, 3);
+      ctx.fillStyle = '#404852';
+      ctx.fillRect(4, 12, 8, 1);
+      // Curved arm
+      ctx.fillStyle = '#333a42';
+      ctx.fillRect(10, 5, 2, 8);
+      ctx.fillRect(8, 4, 3, 2);
+      // Stage & glass blood slide
+      ctx.fillStyle = '#1e2226';
+      ctx.fillRect(4, 9, 7, 2);
+      ctx.fillStyle = '#a8d1dc';
+      ctx.fillRect(5, 8, 5, 1);
+      ctx.fillStyle = '#b32d2d';
+      ctx.fillRect(7, 8, 1, 1);
+      // Brass optical tube & eyepiece
+      ctx.fillStyle = '#c4a456';
+      ctx.fillRect(6, 2, 2, 5);
+      ctx.fillStyle = '#e6c97a';
+      ctx.fillRect(6, 1, 2, 1);
+      // Objective lens
+      ctx.fillStyle = '#8b96a3';
+      ctx.fillRect(6, 7, 2, 1);
+      // Focus knob
+      ctx.fillStyle = '#d4b464';
+      ctx.fillRect(12, 7, 2, 2);
+    }),
+
+    // Milk/food bowl left out for the stray dog
+    milk_bowl: makeCachedCanvas(16, 16, (ctx) => {
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.fillRect(3, 11, 10, 2);
+      ctx.fillStyle = '#7c8791';
+      ctx.fillRect(3, 7, 10, 5);
+      ctx.fillStyle = '#9aa6b0';
+      ctx.fillRect(4, 7, 8, 1);
+      ctx.fillStyle = '#f0ede4';
+      ctx.fillRect(4, 8, 8, 2);
+      ctx.fillStyle = '#d9d4c7';
+      ctx.fillRect(5, 9, 6, 1);
+    }),
+
+    // Procedural icons (16x16)
+    icon_syringe: makeCachedCanvas(16, 16, (ctx) => {
+      // Needle
+      ctx.fillStyle = '#c2ccd4';
+      ctx.fillRect(12, 2, 2, 1);
+      ctx.fillRect(11, 3, 1, 2);
+      // Glass barrel
+      ctx.fillStyle = '#9bb5c4';
+      ctx.fillRect(6, 5, 5, 5);
+      ctx.fillStyle = '#d4e8f2';
+      ctx.fillRect(7, 6, 3, 3);
+      // Crimson blood sample inside barrel
+      ctx.fillStyle = '#a82222';
+      ctx.fillRect(7, 7, 3, 2);
+      // Plunger rod & grip
+      ctx.fillStyle = '#6c7680';
+      ctx.fillRect(4, 10, 3, 2);
+      ctx.fillRect(2, 12, 3, 2);
+      ctx.fillStyle = '#e0e6eb';
+      ctx.fillRect(5, 9, 2, 1);
+    }),
+
+    icon_book: makeCachedCanvas(16, 16, (ctx) => {
+      // Hardcover medical/bacteriology tome
+      ctx.fillStyle = '#5c2329';
+      ctx.fillRect(3, 2, 10, 12);
+      ctx.fillStyle = '#783037';
+      ctx.fillRect(5, 2, 8, 11);
+      // Spine gold bands
+      ctx.fillStyle = '#d4b25c';
+      ctx.fillRect(3, 4, 2, 1);
+      ctx.fillRect(3, 10, 2, 1);
+      // Medical cross / title emblem
+      ctx.fillStyle = '#e6cf8b';
+      ctx.fillRect(8, 5, 2, 4);
+      ctx.fillRect(7, 6, 4, 2);
+      // Cream page edges
+      ctx.fillStyle = '#dfd7c3';
+      ctx.fillRect(5, 13, 8, 1);
+    }),
+
+    icon_blood_vial: makeCachedCanvas(16, 16, (ctx) => {
+      // Cork stopper
+      ctx.fillStyle = '#996d42';
+      ctx.fillRect(6, 2, 4, 2);
+      // Glass rim & tube
+      ctx.fillStyle = '#a8c6d4';
+      ctx.fillRect(5, 4, 6, 10);
+      ctx.fillStyle = '#20262b';
+      ctx.fillRect(6, 5, 4, 8);
+      // Dark crimson blood
+      ctx.fillStyle = '#9e1920';
+      ctx.fillRect(6, 7, 4, 6);
+      ctx.fillStyle = '#d13038';
+      ctx.fillRect(7, 8, 1, 4);
+      // Specular glass highlight
+      ctx.fillStyle = '#e3f4fa';
+      ctx.fillRect(9, 5, 1, 6);
+    }),
+
+    icon_milk_bowl: makeCachedCanvas(16, 16, (ctx) => {
+      ctx.fillStyle = '#5a636b';
+      ctx.fillRect(2, 7, 12, 6);
+      ctx.fillStyle = '#8b96a0';
+      ctx.fillRect(3, 6, 10, 6);
+      ctx.fillStyle = '#f5f2e9';
+      ctx.fillRect(3, 7, 10, 2);
+      ctx.fillStyle = '#d4c9b2';
+      ctx.fillRect(4, 10, 8, 1);
+    }),
+
+    // Combat VFX sprites (cached, pooled in scenes)
+    muzzle_flash: makeCachedCanvas(14, 14, (ctx) => {
+      ctx.fillStyle = '#ff922b';
+      ctx.fillRect(6, 1, 2, 12);
+      ctx.fillRect(1, 6, 12, 2);
+      ctx.fillRect(3, 3, 8, 8);
+      ctx.fillStyle = '#ffe066';
+      ctx.fillRect(5, 3, 4, 8);
+      ctx.fillRect(3, 5, 8, 4);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(5, 5, 4, 4);
+    }),
+
+    impact_spark: makeCachedCanvas(10, 10, (ctx) => {
+      ctx.fillStyle = '#ffae33';
+      ctx.fillRect(4, 1, 2, 8);
+      ctx.fillRect(1, 4, 8, 2);
+      ctx.fillRect(2, 2, 2, 2);
+      ctx.fillRect(6, 6, 2, 2);
+      ctx.fillStyle = '#fff3bf';
+      ctx.fillRect(4, 4, 2, 2);
+    }),
+
+    impact_blood: makeCachedCanvas(10, 10, (ctx) => {
+      ctx.fillStyle = '#6b0f14';
+      ctx.fillRect(3, 2, 4, 6);
+      ctx.fillRect(2, 3, 6, 4);
+      ctx.fillRect(1, 1, 2, 2);
+      ctx.fillRect(7, 7, 2, 2);
+      ctx.fillStyle = '#a61b22';
+      ctx.fillRect(4, 3, 2, 4);
+      ctx.fillRect(3, 4, 4, 2);
+    }),
+
+    stake_swing: makeCachedCanvas(24, 24, (ctx) => {
+      // Sweeping crescent arc (points toward +X / right when rotation = 0)
+      ctx.fillStyle = 'rgba(235, 212, 165, 0.85)';
+      ctx.fillRect(14, 3, 4, 2);
+      ctx.fillRect(17, 5, 3, 3);
+      ctx.fillRect(19, 8, 3, 8);
+      ctx.fillRect(17, 16, 3, 3);
+      ctx.fillRect(14, 19, 4, 2);
+      ctx.fillStyle = 'rgba(255, 244, 214, 0.95)';
+      ctx.fillRect(18, 7, 2, 10);
+      ctx.fillRect(16, 5, 2, 2);
+      ctx.fillRect(16, 17, 2, 2);
+    }),
+
+    stun_stars: makeCachedCanvas(16, 8, (ctx) => {
+      // Twin golden pixel stars above stunned undead head
+      ctx.fillStyle = '#ffe066';
+      ctx.fillRect(2, 2, 3, 1);
+      ctx.fillRect(3, 1, 1, 3);
+      ctx.fillRect(11, 3, 3, 1);
+      ctx.fillRect(12, 2, 1, 3);
+      ctx.fillStyle = '#fff9db';
+      ctx.fillRect(3, 2, 1, 1);
+      ctx.fillRect(12, 3, 1, 1);
     })
   };
 }
@@ -727,6 +1176,28 @@ export async function loadGameAssets(): Promise<LoadedGameAssets> {
         }
       )
     );
+
+    const makeProceduralCharSheet = async (key: 'dog' | 'ruth'): Promise<readonly [CharacterKey, ex.SpriteSheet]> => {
+      const img = createProceduralCharacterFallback(key);
+      await img.load();
+      ASSET_STATUS[`char:${key}`] = 'procedural';
+      const sheet = ex.SpriteSheet.fromImageSource({
+        image: img,
+        grid: {
+          rows: 4,
+          columns: 4,
+          spriteWidth: 16,
+          spriteHeight: 16
+        }
+      });
+      return [key, sheet] as const;
+    };
+
+    const proceduralCharEntries = await Promise.all([
+      makeProceduralCharSheet('dog'),
+      makeProceduralCharSheet('ruth')
+    ]);
+    const allCharEntries = [...charEntries, ...proceduralCharEntries];
 
     const extEntries = await Promise.all(
       (Object.entries(EXTERIOR_ASSET_URLS) as Array<[ExteriorKey, string]>).map(
@@ -789,7 +1260,7 @@ export async function loadGameAssets(): Promise<LoadedGameAssets> {
     };
 
     cachedAssets = {
-      characters: Object.fromEntries(charEntries) as Record<CharacterKey, ex.SpriteSheet>,
+      characters: Object.fromEntries(allCharEntries) as Record<CharacterKey, ex.SpriteSheet>,
       exteriors: Object.fromEntries(extEntries) as Record<ExteriorKey, ex.Sprite>,
       props: Object.fromEntries(propEntries) as Record<PropKey, ex.Sprite>,
       icons: Object.fromEntries(iconEntries) as Record<IconKey, ex.Sprite>,
@@ -838,10 +1309,10 @@ export function buildCharacterAnimations(
 
   for (const dir of dirs) {
     const row = DIRECTION_ROW[dir];
-    idle[dir] = sheet.getSprite(0, row).clone();
+    idle[dir] = sheet.getSprite(1, row).clone();
     walk[dir] = ex.Animation.fromSpriteSheet(
       sheet,
-      [row * 4 + 0, row * 4 + 1, row * 4 + 2, row * 4 + 3],
+      [row * 4 + 0, row * 4 + 1, row * 4 + 2, row * 4 + 1],
       frameDurationMs,
       ex.AnimationStrategy.Loop
     );
