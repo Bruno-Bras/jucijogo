@@ -1,8 +1,16 @@
 import * as ex from 'excalibur';
+import { DogActor } from '../actors/DogActor';
+import { JeepActor } from '../actors/JeepActor';
 import { PlayerActor } from '../actors/PlayerActor';
+import { RuthActor } from '../actors/RuthActor';
 import { VampireActor } from '../actors/VampireActor';
+import type { VampireUpdateOptions } from '../ai';
 import type { LoadedGameAssets } from '../assets/assetLoader';
+import { getMuzzleOrigin } from '../combat/CombatSystem';
+import { PistolTracerActor } from './scavenge/scavengeVfx';
 import {
+  BACK_DOOR_POS,
+  BEN_SHELTER_DARK_RECT,
   EAST_NEIGHBOR_DARK_RECT,
   FRONT_DOOR_POS,
   GARAGE_DOOR_POS,
@@ -35,14 +43,19 @@ export interface SceneCallbacks {
   getState: () => GameState;
   eventBus: TypedEventBus;
   assets: LoadedGameAssets;
-  onTickSimulation: (dtSeconds: number, playerPos: Vec2) => void;
+  onTickSimulation: (dtSeconds: number, playerPos: Vec2, options?: VampireUpdateOptions) => void;
   onInteract: (prompt: InteractablePrompt, playerPos: Vec2) => void;
+  onHangGarlic?: (prompt: InteractablePrompt) => void;
   onToggleDrag: (playerPos: Vec2) => void;
   onAttack: (playerPos: Vec2, aimDir: Vec2) => void;
   onSelectTool: (tool: EquippedTool) => void;
   onMoveStep?: (dtSeconds: number, sprinting: boolean) => void;
   onPlayerIndoorsChanged?: (isIndoors: boolean) => void;
   onPeepholeTick?: (dtSeconds: number, isLooking: boolean) => void;
+  onOpenWorldMap?: () => void;
+  onOpenMicroscope?: () => void;
+  onRefuelJeep?: () => void;
+  onJeepOccupiedChanged?: (occupied: boolean) => void;
 }
 
 export type CimarronSceneOptions = SceneCallbacks;
@@ -65,16 +78,23 @@ interface WindowVisualActors {
 }
 
 const INTERACT_REACH_PX = 24;
-const PEEPHOLE_POS: Vec2 = { x: 22.6 * TILE_SIZE, y: 14.7 * TILE_SIZE };
+const PEEPHOLE_POS: Vec2 = { x: 23.0 * TILE_SIZE, y: 14.8 * TILE_SIZE };
 const TURNTABLE_POS: Vec2 = { x: 17.5 * TILE_SIZE, y: 12.2 * TILE_SIZE };
 const WHISKEY_BAR_POS: Vec2 = { x: 25.0 * TILE_SIZE, y: 12.2 * TILE_SIZE };
-const BED_POS: Vec2 = { x: 16.8 * TILE_SIZE, y: 7.7 * TILE_SIZE };
-const WORKBENCH_POS: Vec2 = { x: 20.5 * TILE_SIZE, y: 7.7 * TILE_SIZE };
+const BED_POS: Vec2 = { x: 16.8 * TILE_SIZE, y: 7.5 * TILE_SIZE };
+const WORKBENCH_POS: Vec2 = { x: 18.6 * TILE_SIZE, y: 7.5 * TILE_SIZE };
+const MICROSCOPE_POS: Vec2 = { x: 19.4 * TILE_SIZE, y: 7.5 * TILE_SIZE };
 const BATH_MEDS_POS: Vec2 = { x: 23.5 * TILE_SIZE, y: 7.5 * TILE_SIZE };
 const SINK_POS: Vec2 = { x: 24.8 * TILE_SIZE, y: 7.5 * TILE_SIZE };
 const STOVE_POS: Vec2 = { x: 26.0 * TILE_SIZE, y: 7.5 * TILE_SIZE };
 const FREEZER_POS: Vec2 = { x: 27.2 * TILE_SIZE, y: 7.5 * TILE_SIZE };
 const GREENHOUSE_POS: Vec2 = { x: 21.5 * TILE_SIZE, y: 3.8 * TILE_SIZE };
+const JEEP_PARK_POS: Vec2 = { x: 31.5 * TILE_SIZE, y: 18.2 * TILE_SIZE };
+const PORCH_BOWL_POS: Vec2 = { x: 22.8 * TILE_SIZE, y: 16.6 * TILE_SIZE };
+const DOG_STREET_POS: Vec2 = { x: 26.5 * TILE_SIZE, y: 18.2 * TILE_SIZE };
+const DOG_HOUSE_POS: Vec2 = { x: 20.5 * TILE_SIZE, y: 12.8 * TILE_SIZE };
+const RUTH_STREET_POS: Vec2 = { x: 13.5 * TILE_SIZE, y: 18.5 * TILE_SIZE };
+const RUTH_HOUSE_POS: Vec2 = { x: 23.5 * TILE_SIZE, y: 12.2 * TILE_SIZE };
 
 const CRATE_WEST_POS: Vec2 = { x: 4.5 * TILE_SIZE, y: 8.8 * TILE_SIZE };
 const CRATE_EAST_POS: Vec2 = { x: 38.5 * TILE_SIZE, y: 8.8 * TILE_SIZE };
@@ -137,42 +157,40 @@ class RockProjectileActor extends ex.Actor {
   }
 }
 
-class TracerStreakActor extends ex.Actor {
+class PooledSpriteEffectActor extends ex.Actor {
   private life = 0;
-  private readonly maxLife = 0.11;
-  private readonly rectGraphic: ex.Rectangle;
+  private maxLife = 0.1;
+  private startScale = 1;
+  private endScale = 1;
   public inUse = false;
 
-  constructor() {
+  constructor(name: string, z: number) {
     super({
-      name: 'pistol-tracer',
+      name,
       pos: ex.vec(0, 0),
-      rotation: 0,
-      z: 36,
+      z,
       collisionType: ex.CollisionType.PreventCollision
     });
-
-    this.rectGraphic = new ex.Rectangle({
-      width: 16,
-      height: 1.5,
-      color: ex.Color.fromRGB(255, 215, 110)
-    });
-    this.graphics.use(this.rectGraphic);
     this.graphics.isVisible = false;
   }
 
-  public activate(from: Vec2, to: Vec2, hit: boolean): void {
-    const dx = to.x - from.x;
-    const dy = to.y - from.y;
-    const length = Math.max(8, Math.hypot(dx, dy));
-    this.pos.setTo((from.x + to.x) * 0.5, (from.y + to.y) * 0.5);
-    this.rotation = Math.atan2(dy, dx);
-    this.rectGraphic.width = length;
-    this.rectGraphic.color = hit
-      ? ex.Color.fromRGB(255, 215, 110)
-      : ex.Color.fromRGB(245, 240, 210);
-    this.rectGraphic.opacity = 1;
-    this.life = this.maxLife;
+  public activate(
+    pos: Vec2,
+    graphic: ex.Graphic,
+    durationSec: number,
+    rotationRad = 0,
+    startScale = 1,
+    endScale = 1
+  ): void {
+    this.graphics.use(graphic);
+    this.pos.setTo(pos.x, pos.y);
+    this.rotation = rotationRad;
+    this.startScale = startScale;
+    this.endScale = endScale;
+    this.scale.setTo(startScale, startScale);
+    this.graphics.opacity = 1;
+    this.life = durationSec;
+    this.maxLife = durationSec;
     this.inUse = true;
     this.graphics.isVisible = true;
   }
@@ -189,7 +207,10 @@ class TracerStreakActor extends ex.Actor {
       this.deactivate();
       return;
     }
-    this.rectGraphic.opacity = Math.max(0, this.life / this.maxLife);
+    const progress = 1 - this.life / this.maxLife;
+    const s = this.startScale + (this.endScale - this.startScale) * progress;
+    this.scale.setTo(s, s);
+    this.graphics.opacity = Math.max(0, this.life / this.maxLife);
   }
 }
 
@@ -203,28 +224,49 @@ export class CimarronScene extends ex.Scene {
   private readonly corpseActors: ex.Actor[] = [];
   private readonly lootedCrates = new Set<string>();
   private readonly rockPool: RockProjectileActor[] = [];
-  private readonly tracerPool: TracerStreakActor[] = [];
+  private readonly tracerPool: PistolTracerActor[] = [];
+  private readonly vfxPool: PooledSpriteEffectActor[] = [];
   private rockPoolCursor = 0;
   private tracerPoolCursor = 0;
+  private vfxPoolCursor = 0;
 
   private player!: PlayerActor;
+  private dogActor!: DogActor;
+  private ruthActor!: RuthActor;
   private frontDoorActor!: ex.Actor;
+  private backDoorActor!: ex.Actor;
   private mirrorActor!: ex.Actor;
   private garageDoorActor!: ex.Actor;
+  private frontDoorBlocker: ex.Actor | null = null;
+  private backDoorBlocker: ex.Actor | null = null;
+  private garageDoorBlocker: ex.Actor | null = null;
   private generatorActor!: ex.Actor;
   private turntableActor!: ex.Actor;
+  private microscopeActor!: ex.Actor;
+  private jeep!: JeepActor;
+  private structureMap!: ex.TileMap;
+  private porchBowlActor!: ex.Actor;
+  private jeepExitCooldownFrames = 0;
+  private lastCameraTarget: 'player' | 'jeep' = 'player';
 
   private lightingActor!: ex.Actor;
   private lightingCanvas!: ex.Canvas;
   private dustOverlayActor!: ex.Actor;
+  private benSpeechActor!: ex.Actor;
+  private benSpeechCanvas!: ex.Canvas;
+  private lastBenTauntText = '';
+  private generatorJitterPhase = 0;
   private dustOffsetX = 0;
   private dustOffsetY = 0;
 
   private lastDoorBarred: boolean | null = null;
+  private lastBackDoorBarred: boolean | null = null;
   private lastMirrorIntact: boolean | null = null;
   private lastGarageClosed: boolean | null = null;
   private lastGeneratorRunning: boolean | null = null;
   private lastTurntablePlaying: boolean | null = null;
+  private lastMicroscopeVisible: boolean | null = null;
+  private lastPorchBowlVisible: boolean | null = null;
   private lastCorpseCount = -1;
 
   private lastLightPhase: DayPhase | null = null;
@@ -239,6 +281,8 @@ export class CimarronScene extends ex.Scene {
   private lookingThroughPeephole = false;
   private lastIndoors: boolean | null = null;
   private lastStartedDayCheck = false;
+  private hurtShakeTimer = 0;
+  private hangoverTremorPhase = 0;
 
   constructor(options: CimarronSceneOptions) {
     super();
@@ -257,6 +301,7 @@ export class CimarronScene extends ex.Scene {
     this.buildEffectPools();
     this.syncVampires(0);
     this.buildLightingOverlay();
+    this.syncHouseVisuals(this.opts.getState());
 
     this.configureCamera(engine);
   }
@@ -268,9 +313,14 @@ export class CimarronScene extends ex.Scene {
       this.add(rock);
     }
     for (let i = 0; i < 8; i++) {
-      const tracer = new TracerStreakActor();
+      const tracer = new PistolTracerActor('cimarron-pistol-tracer');
       this.tracerPool.push(tracer);
       this.add(tracer);
+    }
+    for (let i = 0; i < 16; i++) {
+      const vfx = new PooledSpriteEffectActor(`combat-vfx-${i}`, 95);
+      this.vfxPool.push(vfx);
+      this.add(vfx);
     }
   }
 
@@ -294,21 +344,70 @@ export class CimarronScene extends ex.Scene {
     chosen.activate(from, to, hit);
   }
 
+  private spawnSpriteVfx(
+    pos: Vec2,
+    graphic: ex.Graphic,
+    durationSec: number,
+    rotationRad = 0,
+    startScale = 1,
+    endScale = 1
+  ): void {
+    if (this.vfxPool.length === 0) return;
+    let chosen = this.vfxPool.find((v) => !v.inUse);
+    if (!chosen) {
+      chosen = this.vfxPool[this.vfxPoolCursor % this.vfxPool.length];
+      this.vfxPoolCursor += 1;
+    }
+    chosen.activate(pos, graphic, durationSec, rotationRad, startScale, endScale);
+  }
+
   override onActivate(): void {
     this.clearSubscriptions();
 
-    const { eventBus } = this.opts;
+    const { eventBus, assets } = this.opts;
+    const proc = assets.procedural;
 
     this.unsubscribers.push(
       eventBus.on('vampire:rockThrown', ({ from, to }) => {
         this.spawnRockProjectile(from, to);
       }),
       eventBus.on('combat:pistolFired', ({ from, to, hit }) => {
-        this.spawnTracerStreak(from, to, hit);
+        // Prefer rules' getMuzzleOrigin relative to player pos so flash & tracer always originate at Neville's gun hand
+        const dx = to.x - this.player.pos.x;
+        const dy = to.y - this.player.pos.y;
+        const aimDir = Math.hypot(dx, dy) > 1e-4 ? { x: dx, y: dy } : this.player.getFacingVector();
+        const muzzle = from ?? getMuzzleOrigin({ x: this.player.pos.x, y: this.player.pos.y }, aimDir);
+        const angle = Math.atan2(to.y - muzzle.y, to.x - muzzle.x);
+        this.spawnSpriteVfx(muzzle, proc.muzzle_flash, 0.055, angle, 0.85, 1.15);
+        this.spawnTracerStreak(muzzle, to, hit);
+        if (!hit) {
+          this.spawnSpriteVfx(to, proc.impact_spark, 0.14, angle, 0.75, 1.2);
+        }
+      }),
+      eventBus.on('combat:stakeSwing', ({ pos, dir, hit }) => {
+        const angle = Math.atan2(dir.y, dir.x);
+        const arcPos = {
+          x: pos.x + dir.x * 11,
+          y: pos.y + dir.y * 11
+        };
+        this.spawnSpriteVfx(arcPos, proc.stake_swing, 0.14, angle, 0.9, hit ? 1.15 : 1.0);
+      }),
+      eventBus.on('combat:hit', ({ pos, targetId, damageType, dir, immune }) => {
+        const actor = this.vampireActors.get(targetId);
+        actor?.triggerHitFeedback(dir, immune);
+        const angle = Math.atan2(dir.y, dir.x);
+        if (immune) {
+          this.spawnSpriteVfx(pos, proc.impact_spark, 0.16, angle, 0.85, 1.25);
+        } else if (damageType === 'STAKE') {
+          this.spawnSpriteVfx(pos, proc.impact_blood, 0.24, angle, 1.0, 1.55);
+          this.spawnSpriteVfx(pos, proc.impact_spark, 0.14, angle + 0.6, 0.85, 1.3);
+        } else {
+          this.spawnSpriteVfx(pos, proc.impact_blood, 0.2, angle, 0.8, 1.35);
+        }
       }),
       eventBus.on('combat:playerHurt', () => {
         this.player?.flashHurt();
-        this.camera.shake(3, 3, 180);
+        this.hurtShakeTimer = 0.2;
       }),
       eventBus.on('time:dayStarted', () => {
         // Refresh neighbor crates for a new day's scavenging if player survived
@@ -327,6 +426,14 @@ export class CimarronScene extends ex.Scene {
 
   override onDeactivate(): void {
     this.clearSubscriptions();
+    this.lookingThroughPeephole = false;
+    this.activePromptId = null;
+    this.lastPromptSignature = '';
+    if (this.jeep?.isOccupied()) {
+      this.jeep.exitJeep();
+    }
+    this.opts.onJeepOccupiedChanged?.(false);
+    this.opts.eventBus.emit('ui:promptChanged', { prompt: null });
   }
 
   private clearSubscriptions(): void {
@@ -341,13 +448,37 @@ export class CimarronScene extends ex.Scene {
     this.lookingThroughPeephole = false;
     this.activePromptId = null;
     this.lastPromptSignature = '';
+    this.lastDoorBarred = null;
+    this.lastBackDoorBarred = null;
+    this.lastGarageClosed = null;
+    this.lastBenTauntText = '';
+    this.benSpeechActor.graphics.isVisible = false;
+    this.hurtShakeTimer = 0;
+    if (this.jeep?.isOccupied()) {
+      this.jeep.exitJeep();
+    }
+    if (this.jeep) {
+      this.jeep.pos.setTo(JEEP_PARK_POS.x, JEEP_PARK_POS.y);
+      this.jeep.rotation = 0;
+    }
+    this.jeepExitCooldownFrames = 0;
+    this.lastCameraTarget = 'player';
+    this.player.graphics.isVisible = true;
+    this.player.body.collisionType = ex.CollisionType.Active;
     this.player.pos.setTo(PLAYER_SPAWN_POS.x, PLAYER_SPAWN_POS.y);
     this.player.vel.setTo(0, 0);
+    this.player.resetVisualState();
+    if (this.engine) {
+      this.configureCamera(this.engine, this.player);
+    }
     for (const rock of this.rockPool) {
       rock.deactivate();
     }
     for (const tracer of this.tracerPool) {
       tracer.deactivate();
+    }
+    for (const vfx of this.vfxPool) {
+      vfx.deactivate();
     }
     for (const node of this.interactables) {
       if (node.kind === 'loot_crate') {
@@ -357,14 +488,14 @@ export class CimarronScene extends ex.Scene {
     this.lightingCanvas.flagDirty();
   }
 
-  private configureCamera(engine: ex.Engine): void {
+  private configureCamera(engine: ex.Engine, target: ex.Actor = this.player): void {
     this.camera.clearAllStrategies();
     const minZoomForBounds = Math.max(
       engine.drawWidth / MAP_WIDTH,
       engine.drawHeight / MAP_HEIGHT
     );
     this.camera.zoom = Math.max(2.6, minZoomForBounds + 0.15);
-    this.camera.strategy.elasticToActor(this.player, 0.18, 0.3);
+    this.camera.strategy.elasticToActor(target, 0.18, 0.3);
     this.camera.strategy.limitCameraBounds(
       new ex.BoundingBox(0, 0, MAP_WIDTH, MAP_HEIGHT)
     );
@@ -396,6 +527,7 @@ export class CimarronScene extends ex.Scene {
       meshingLookBehind: Infinity
     });
     structureMap.z = 5;
+    this.structureMap = structureMap;
 
     for (let r = 0; r < MAP_ROWS; r++) {
       for (let c = 0; c < MAP_COLS; c++) {
@@ -423,8 +555,11 @@ export class CimarronScene extends ex.Scene {
           groundTile.addGraphic(inKitchenBath ? proc.floor_tile : proc.floor_wood);
         }
 
-        // 3. Neville's Garage floor (cols 29..33, rows 8..15)
-        if (c >= 29 && c <= 33 && r >= 8 && r <= 15) {
+        // 3. Neville's Garage floor (cols 29..33, rows 8..15) + concrete driveway apron (cols 30..32, rows 16..18)
+        if (
+          (c >= 29 && c <= 33 && r >= 8 && r <= 15) ||
+          (c >= 30 && c <= 32 && r >= 16 && r <= 18)
+        ) {
           groundTile.addGraphic(proc.floor_concrete);
         }
 
@@ -465,6 +600,9 @@ export class CimarronScene extends ex.Scene {
           if (!isHouseFrontDoor && !isHouseBackDoor && !isHouseToGarageDoor) {
             wallTile.solid = true;
             wallTile.addGraphic(ext.wall_brick_red);
+          } else if (isHouseBackDoor) {
+            // Door frame lintel behind the interactive back door
+            wallTile.addGraphic(proc.floor_wood);
           }
         } else if (isBedroomLivingDivider || isBedroomKitchenDivider) {
           wallTile.solid = true;
@@ -562,16 +700,25 @@ export class CimarronScene extends ex.Scene {
     const props = assets.props;
     const proc = assets.procedural;
 
-    // Front Door (toggles solid when barred)
+    // Front Door visual (solid blocker actor is added/removed deterministically in syncHouseVisuals)
     this.frontDoorActor = new ex.Actor({
-      name: 'front-door-collider',
+      name: 'front-door-visual',
       pos: ex.vec(FRONT_DOOR_POS.x, FRONT_DOOR_POS.y),
       z: 10,
-      collider: ex.Shape.Box(16, 14),
       collisionType: ex.CollisionType.PreventCollision
     });
     this.frontDoorActor.graphics.use(proc.door_bar_unlocked);
     this.add(this.frontDoorActor);
+
+    // Back Door visual at tile col 20, row 6 (sealed with iron bar by default; blocker managed in syncHouseVisuals)
+    this.backDoorActor = new ex.Actor({
+      name: 'back-door-visual',
+      pos: ex.vec(BACK_DOOR_POS.x, BACK_DOOR_POS.y),
+      z: 10,
+      collisionType: ex.CollisionType.PreventCollision
+    });
+    this.backDoorActor.graphics.use(proc.door_bar_locked);
+    this.add(this.backDoorActor);
 
     // Mirror next to front door (Ch. 1 detail)
     this.mirrorActor = this.addStaticProp(
@@ -583,13 +730,12 @@ export class CimarronScene extends ex.Scene {
     // Peephole indicator on door-side wall
     this.addStaticProp(PEEPHOLE_POS, proc.peephole_eye, 11);
 
-    // Garage Door (toggles solid when closed)
+    // Garage Door visual (blocker managed in syncHouseVisuals)
     this.garageDoorActor = new ex.Actor({
-      name: 'garage-door-collider',
+      name: 'garage-door-visual',
       pos: ex.vec(GARAGE_DOOR_POS.x, GARAGE_DOOR_POS.y),
       z: 10,
-      collider: ex.Shape.Box(16, 14),
-      collisionType: ex.CollisionType.Fixed
+      collisionType: ex.CollisionType.PreventCollision
     });
     this.garageDoorActor.graphics.use(props.barricade_wood);
     this.add(this.garageDoorActor);
@@ -623,7 +769,7 @@ export class CimarronScene extends ex.Scene {
     // Street clutter: mailbox, hydrant, trash bins, dead bushes, rusted barrels
     this.addStaticProp({ x: 20 * TILE_SIZE, y: 17.5 * TILE_SIZE }, ext.mailbox, 9);
     this.addStaticProp({ x: 28 * TILE_SIZE, y: 17.5 * TILE_SIZE }, ext.hydrant, 9);
-    this.addStaticProp({ x: 30 * TILE_SIZE, y: 17.5 * TILE_SIZE }, ext.trash_bin, 9);
+    this.addStaticProp({ x: 27 * TILE_SIZE, y: 17.5 * TILE_SIZE }, ext.trash_bin, 9);
     this.addStaticProp({ x: 14 * TILE_SIZE, y: 16.5 * TILE_SIZE }, props.bush_dead, 8);
     this.addStaticProp({ x: 36 * TILE_SIZE, y: 16.5 * TILE_SIZE }, props.bush_dead, 8);
     this.addStaticProp({ x: 2 * TILE_SIZE, y: 11 * TILE_SIZE }, props.barrel_rusty, 9, {
@@ -714,13 +860,20 @@ export class CimarronScene extends ex.Scene {
     const proc = assets.procedural;
     const props = assets.props;
 
-    // Front door + peephole
+    // Front door + Back door + peephole
     this.interactables.push({
       id: 'front-door',
       kind: 'front_door',
       pos: { ...FRONT_DOOR_POS },
       radius: 24,
       actor: this.frontDoorActor
+    });
+    this.interactables.push({
+      id: 'back-door',
+      kind: 'back_door',
+      pos: { ...BACK_DOOR_POS },
+      radius: 24,
+      actor: this.backDoorActor
     });
     this.interactables.push({
       id: 'peephole',
@@ -741,9 +894,18 @@ export class CimarronScene extends ex.Scene {
     );
     this.registerInteractable('whiskey-bar', 'whiskey_bar', WHISKEY_BAR_POS, proc.whiskey_bar, 22, true);
 
-    // Bedroom / Workshop
+    // Bedroom / Workshop + Microscope
     this.registerInteractable('bed', 'bed', BED_POS, proc.bed_neville, 24, true);
     this.registerInteractable('workbench', 'workbench', WORKBENCH_POS, proc.lathe_workbench, 24, true);
+    this.microscopeActor = this.registerInteractable(
+      'microscope',
+      'microscope',
+      MICROSCOPE_POS,
+      proc.microscope,
+      22,
+      true
+    );
+    this.microscopeActor.graphics.isVisible = false;
 
     // Kitchen / Bathroom
     this.registerInteractable('bathroom-meds', 'bathroom_meds', BATH_MEDS_POS, proc.bath_meds, 22, true);
@@ -754,7 +916,7 @@ export class CimarronScene extends ex.Scene {
       assets.interiorSheets.fridge.getSprite(1, 1) ?? proc.door_bar_locked;
     this.registerInteractable('freezer', 'freezer', FREEZER_POS, fridgeSprite, 22, true);
 
-    // Garage
+    // Garage + Parked Willys Jeep (32x48)
     this.interactables.push({
       id: 'garage-door',
       kind: 'garage_door',
@@ -770,6 +932,75 @@ export class CimarronScene extends ex.Scene {
       24,
       true
     );
+
+    this.jeep = new JeepActor({
+      pos: ex.vec(JEEP_PARK_POS.x, JEEP_PARK_POS.y),
+      assets: this.opts.assets,
+      getState: this.opts.getState,
+      eventBus: this.opts.eventBus,
+      getVampires: () => this.opts.getState().vampires,
+      bounds: { width: MAP_WIDTH, height: MAP_HEIGHT },
+      onExitJeep: (jeepPos, exitPos) => {
+        this.opts.onJeepOccupiedChanged?.(false);
+        this.jeepExitCooldownFrames = 2;
+        const safePos = this.resolveSafeJeepExitPos(jeepPos, exitPos);
+        this.player.pos.setTo(safePos.x, safePos.y);
+        this.player.graphics.isVisible = true;
+        this.player.body.collisionType = ex.CollisionType.Active;
+        if (this.engine) {
+          this.configureCamera(this.engine, this.player);
+          this.lastCameraTarget = 'player';
+        }
+      }
+    });
+    this.add(this.jeep);
+
+    this.interactables.push({
+      id: 'jeep',
+      kind: 'jeep',
+      pos: { ...JEEP_PARK_POS },
+      radius: 34,
+      actor: this.jeep
+    });
+
+    // Porch milk/food bowl & Act 4/5 NPCs (Dog + Ruth)
+    this.porchBowlActor = this.registerInteractable(
+      'porch-bowl',
+      'porch_bowl',
+      PORCH_BOWL_POS,
+      proc.milk_bowl,
+      22,
+      false
+    );
+    this.porchBowlActor.graphics.isVisible = false;
+
+    this.dogActor = new DogActor({
+      assets,
+      streetAnchor: DOG_STREET_POS,
+      houseAnchor: DOG_HOUSE_POS
+    });
+    this.add(this.dogActor);
+    this.interactables.push({
+      id: 'dog',
+      kind: 'dog',
+      pos: { ...DOG_STREET_POS },
+      radius: 28,
+      actor: this.dogActor
+    });
+
+    this.ruthActor = new RuthActor({
+      assets,
+      streetAnchor: RUTH_STREET_POS,
+      houseAnchor: RUTH_HOUSE_POS
+    });
+    this.add(this.ruthActor);
+    this.interactables.push({
+      id: 'ruth',
+      kind: 'ruth',
+      pos: { ...RUTH_STREET_POS },
+      radius: 28,
+      actor: this.ruthActor
+    });
 
     // Greenhouse
     this.registerInteractable(
@@ -826,17 +1057,61 @@ export class CimarronScene extends ex.Scene {
       pos: ex.vec(PLAYER_SPAWN_POS.x, PLAYER_SPAWN_POS.y),
       spriteSheet: assets.characters.survivor_jake,
       getState: this.opts.getState,
-      onInteract: () => this.handleInteractPress(),
+      onInteract: () => {
+        if (!this.jeep?.isOccupied() && this.jeepExitCooldownFrames <= 0) {
+          this.handleInteractPress();
+        }
+      },
+      onSecondaryInteract: () => {
+        if (!this.jeep?.isOccupied()) {
+          this.handleSecondaryInteractPress();
+        }
+      },
       onToggleDrag: () => {
-        this.opts.onToggleDrag({ x: this.player.pos.x, y: this.player.pos.y });
+        if (!this.jeep?.isOccupied()) {
+          this.opts.onToggleDrag({ x: this.player.pos.x, y: this.player.pos.y });
+        }
       },
       onAttack: (aimDir) => {
-        this.opts.onAttack({ x: this.player.pos.x, y: this.player.pos.y }, aimDir);
+        if (!this.jeep?.isOccupied()) {
+          this.opts.onAttack({ x: this.player.pos.x, y: this.player.pos.y }, aimDir);
+        }
       },
       onSelectTool: this.opts.onSelectTool,
-      onMoveStep: this.opts.onMoveStep
+      onMoveStep: (dt, sprinting) => {
+        if (!this.jeep?.isOccupied()) {
+          this.opts.onMoveStep?.(dt, sprinting);
+        }
+      }
     });
     this.add(this.player);
+  }
+
+  private resolveSafeJeepExitPos(jeepPos: Vec2, preferred: Vec2): Vec2 {
+    const isTileWalkable = (p: Vec2): boolean => {
+      if (p.x < 12 || p.x > MAP_WIDTH - 12 || p.y < 12 || p.y > MAP_HEIGHT - 12) {
+        return false;
+      }
+      const col = Math.floor(p.x / TILE_SIZE);
+      const row = Math.floor(p.y / TILE_SIZE);
+      const tile = this.structureMap?.getTile(col, row);
+      return !tile?.solid;
+    };
+
+    if (isTileWalkable(preferred)) {
+      return preferred;
+    }
+
+    const candidates: Vec2[] = [
+      { x: jeepPos.x - 24, y: jeepPos.y },
+      { x: jeepPos.x + 24, y: jeepPos.y },
+      { x: jeepPos.x, y: jeepPos.y + 24 },
+      { x: jeepPos.x, y: jeepPos.y - 24 }
+    ];
+    for (const c of candidates) {
+      if (isTileWalkable(c)) return c;
+    }
+    return { ...PLAYER_SPAWN_POS };
   }
 
   private buildLightingOverlay(): void {
@@ -885,6 +1160,80 @@ export class CimarronScene extends ex.Scene {
     this.dustOverlayActor.graphics.use(dustCanvas);
     this.dustOverlayActor.graphics.isVisible = false;
     this.add(this.dustOverlayActor);
+
+    this.benSpeechCanvas = new ex.Canvas({
+      width: 260,
+      height: 52,
+      cache: true,
+      smoothing: true,
+      draw: (ctx) => this.drawBenSpeech(ctx)
+    });
+
+    this.benSpeechActor = new ex.Actor({
+      name: 'ben-speech-banner',
+      pos: ex.vec(0, 0),
+      anchor: ex.vec(0.5, 1),
+      scale: ex.vec(0.36, 0.36),
+      z: 96,
+      collisionType: ex.CollisionType.PreventCollision
+    });
+    this.benSpeechActor.graphics.use(this.benSpeechCanvas);
+    this.benSpeechActor.graphics.isVisible = false;
+    this.add(this.benSpeechActor);
+  }
+
+  private drawBenSpeech(ctx: CanvasRenderingContext2D): void {
+    const w = this.benSpeechCanvas.width;
+    const h = this.benSpeechCanvas.height;
+    ctx.clearRect(0, 0, w, h);
+    const text = this.lastBenTauntText.trim();
+    if (!text) return;
+
+    ctx.font = 'bold 11px monospace';
+    const maxTextWidth = 232;
+    const words = text.split(/\s+/);
+    const lines: string[] = [];
+    let current = '';
+
+    for (const word of words) {
+      const candidate = current ? `${current} ${word}` : word;
+      if (ctx.measureText(candidate).width <= maxTextWidth) {
+        current = candidate;
+      } else {
+        if (current) lines.push(current);
+        current = word;
+        if (lines.length >= 2) break;
+      }
+    }
+    if (current && lines.length < 2) {
+      lines.push(current);
+    }
+
+    let widest = 0;
+    for (const line of lines) {
+      widest = Math.max(widest, ctx.measureText(line).width);
+    }
+
+    const lineHeight = 14;
+    const pillW = Math.min(w - 4, Math.max(72, Math.ceil(widest) + 18));
+    const pillH = lines.length * lineHeight + 12;
+    const pillX = Math.round((w - pillW) / 2);
+    const pillY = h - pillH - 2;
+
+    ctx.fillStyle = 'rgba(14, 11, 10, 0.90)';
+    ctx.fillRect(pillX, pillY, pillW, pillH);
+    ctx.strokeStyle = 'rgba(222, 154, 62, 0.78)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(pillX + 0.75, pillY + 0.75, pillW - 1.5, pillH - 1.5);
+
+    ctx.fillStyle = '#ffd978';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const centerX = w / 2;
+    const startY = pillY + 6 + lineHeight / 2;
+    for (let i = 0; i < lines.length; i++) {
+      ctx.fillText(lines[i], centerX, startY + i * lineHeight);
+    }
   }
 
   private drawLightingOverlay(ctx: CanvasRenderingContext2D): void {
@@ -899,15 +1248,15 @@ export class CimarronScene extends ex.Scene {
 
     if (phase === 'NIGHT') {
       ambientRgb = '8, 12, 28';
-      ambientAlpha = 0.78;
+      ambientAlpha = 0.76;
     } else if (phase === 'DUSK') {
       const t = Math.max(0, Math.min(1, (timeOfDayMinutes - 1020) / 80));
-      ambientRgb = `${Math.round(96 - 78 * t)}, ${Math.round(46 - 30 * t)}, ${Math.round(38 - 10 * t)}`;
-      ambientAlpha = 0.36 + 0.36 * t;
+      ambientRgb = `${Math.round(110 - 94 * t)}, ${Math.round(52 - 38 * t)}, ${Math.round(42 - 14 * t)}`;
+      ambientAlpha = 0.08 + 0.66 * t;
     } else if (phase === 'DAWN') {
       const t = Math.max(0, Math.min(1, (timeOfDayMinutes - 330) / 60));
       ambientRgb = '86, 62, 74';
-      ambientAlpha = 0.34 * (1 - t);
+      ambientAlpha = 0.38 * (1 - t);
     } else if (weather === 'OVERCAST') {
       ambientRgb = '48, 60, 72';
       ambientAlpha = 0.22;
@@ -940,12 +1289,12 @@ export class CimarronScene extends ex.Scene {
         );
       }
 
-      // Personal close-range awareness / flashlight halo around Neville
+      // Personal close-range awareness / lantern halo around Neville (wider when driving Jeep)
       const px = this.player ? this.player.pos.x : PLAYER_SPAWN_POS.x;
       const py = this.player ? this.player.pos.y : PLAYER_SPAWN_POS.y;
-      const haloRadius = state.house.generatorRunning ? 42 : 52;
-      const grad = ctx.createRadialGradient(px, py, 8, px, py, haloRadius);
-      grad.addColorStop(0, 'rgba(0, 0, 0, 0.90)');
+      const haloRadius = this.jeep?.isOccupied() ? 74 : state.house.generatorRunning ? 48 : 58;
+      const grad = ctx.createRadialGradient(px, py, 10, px, py, haloRadius);
+      grad.addColorStop(0, 'rgba(0, 0, 0, 0.92)');
       grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
@@ -972,7 +1321,7 @@ export class CimarronScene extends ex.Scene {
       );
     }
 
-    // 3. Dark sheltered interiors of neighbor houses during daylight (coma sanctuaries)
+    // 3. Dark sheltered interiors of neighbor houses & Ben's shelter during daylight (coma sanctuaries)
     if (isDaylight) {
       ctx.fillStyle = 'rgba(10, 10, 16, 0.45)';
       ctx.fillRect(
@@ -987,6 +1336,12 @@ export class CimarronScene extends ex.Scene {
         EAST_NEIGHBOR_DARK_RECT.width - 16,
         EAST_NEIGHBOR_DARK_RECT.height - 16
       );
+      ctx.fillRect(
+        BEN_SHELTER_DARK_RECT.x + 8,
+        BEN_SHELTER_DARK_RECT.y + 8,
+        BEN_SHELTER_DARK_RECT.width - 16,
+        BEN_SHELTER_DARK_RECT.height - 16
+      );
     }
   }
 
@@ -997,6 +1352,25 @@ export class CimarronScene extends ex.Scene {
     if (prompt.kind === 'peephole') {
       this.lookingThroughPeephole = !this.lookingThroughPeephole;
       return;
+    }
+
+    if (prompt.kind === 'jeep' && this.jeep && !this.jeep.isOccupied()) {
+      this.jeep.enterJeep();
+      this.opts.onJeepOccupiedChanged?.(true);
+      this.player.graphics.isVisible = false;
+      this.player.body.collisionType = ex.CollisionType.PreventCollision;
+      if (this.engine) {
+        this.configureCamera(this.engine, this.jeep);
+        this.lastCameraTarget = 'jeep';
+      }
+      return;
+    }
+
+    if (prompt.kind === 'microscope') {
+      if (this.opts.onOpenMicroscope) {
+        this.opts.onOpenMicroscope();
+        return;
+      }
     }
 
     if (prompt.kind === 'loot_crate') {
@@ -1013,13 +1387,35 @@ export class CimarronScene extends ex.Scene {
     });
   }
 
+  private handleSecondaryInteractPress(): void {
+    const prompt = this.computeNearestPrompt();
+    if (!prompt) return;
+    if (prompt.kind === 'window') {
+      this.opts.onHangGarlic?.(prompt);
+      return;
+    }
+    if (prompt.kind === 'jeep') {
+      this.opts.onRefuelJeep?.();
+    }
+  }
+
   private computeNearestPrompt(): InteractablePrompt | null {
     const state = this.opts.getState();
+    if (this.jeep?.isOccupied()) {
+      return {
+        id: 'jeep-driving',
+        kind: 'jeep',
+        keyHint: 'E',
+        label: '[E] Descer · [Enter] Mapa de LA · [F] Faróis · [Espaço] Buzina'
+      };
+    }
+
     const px = this.player.pos.x;
     const py = this.player.pos.y;
 
     let bestNode: InteractableNode | null = null;
     let bestDistSq = Infinity;
+    let frontDoorInRange: InteractableNode | null = null;
 
     for (const node of this.interactables) {
       if (node.kind === 'corpse_pile' && state.house.corpsesOnSidewalk <= 0) {
@@ -1028,13 +1424,46 @@ export class CimarronScene extends ex.Scene {
       if (node.kind === 'loot_crate' && this.lootedCrates.has(node.id)) {
         continue;
       }
+      if (node.kind === 'microscope' && !state.phase2Hooks.research.microscopeOwned) {
+        continue;
+      }
+      if (node.kind === 'dog' && !this.dogActor.graphics.isVisible) {
+        continue;
+      }
+      if (node.kind === 'ruth' && !this.ruthActor.graphics.isVisible) {
+        continue;
+      }
+      if (node.kind === 'porch_bowl' && state.phase2Hooks.dog.state !== 'WARY') {
+        continue;
+      }
+      // Keep dynamic actor node positions synced for proximity check
+      if (node.kind === 'dog') {
+        node.pos.x = this.dogActor.pos.x;
+        node.pos.y = this.dogActor.pos.y;
+      } else if (node.kind === 'ruth') {
+        node.pos.x = this.ruthActor.pos.x;
+        node.pos.y = this.ruthActor.pos.y;
+      } else if (node.kind === 'jeep' && this.jeep) {
+        node.pos.x = this.jeep.pos.x;
+        node.pos.y = this.jeep.pos.y;
+      }
+
       const dx = node.pos.x - px;
       const dy = node.pos.y - py;
       const dSq = dx * dx + dy * dy;
-      if (dSq <= node.radius * node.radius && dSq < bestDistSq) {
-        bestDistSq = dSq;
-        bestNode = node;
+      if (dSq <= node.radius * node.radius) {
+        if (node.kind === 'front_door') {
+          frontDoorInRange = node;
+        }
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          bestNode = node;
+        }
       }
+    }
+
+    if (frontDoorInRange && bestNode?.kind === 'peephole') {
+      bestNode = frontDoorInRange;
     }
 
     if (!bestNode) return null;
@@ -1052,8 +1481,17 @@ export class CimarronScene extends ex.Scene {
           kind: 'front_door',
           keyHint: 'E',
           label: state.house.doorBarred
-            ? '[E] Abrir Barra de Ferro'
-            : '[E] Trancar Barra de Ferro'
+            ? '[E] Abrir Barra'
+            : '[E] Trancar Barra'
+        };
+      case 'back_door':
+        return {
+          id: node.id,
+          kind: 'back_door',
+          keyHint: 'E',
+          label: state.house.backDoorBarred
+            ? '[E] Abrir Porta Fundos'
+            : '[E] Trancar Porta Fundos'
         };
       case 'peephole':
         return {
@@ -1061,22 +1499,23 @@ export class CimarronScene extends ex.Scene {
           kind: 'peephole',
           keyHint: 'E',
           label: this.lookingThroughPeephole
-            ? '[E] Afastar-se do Buraco de Vigia'
-            : '[E] Espiar Rua pelo Buraco de Vigia'
+            ? '[E] Sair do Vigia'
+            : '[E] Espiar Rua'
         };
       case 'window': {
         const winId = node.windowId!;
         const win = state.house.windows[winId];
         const garlicTxt =
           win.garlicFreshnessDays > 0
-            ? `Alho: ${win.garlicFreshnessDays}d`
-            : 'Sem alho!';
+            ? `Alho ${win.garlicFreshnessDays}d`
+            : 'Sem alho';
         return {
           id: node.id,
           kind: 'window',
           windowId: winId,
           keyHint: 'E',
-          label: `[E] ${win.label} (Tapume ${Math.round(win.woodHealth)}% | ${garlicTxt})`
+          secondaryHint: 'G',
+          label: `[E] Tapume ${Math.round(win.woodHealth)}% · [G] Alho (${garlicTxt})`
         };
       }
       case 'turntable':
@@ -1086,28 +1525,28 @@ export class CimarronScene extends ex.Scene {
           keyHint: 'E',
           label: state.house.turntablePlaying
             ? '[E] Desligar Vitrola'
-            : '[E] Tocar Música Clássica na Vitrola'
+            : '[E] Tocar Vitrola'
         };
       case 'whiskey_bar':
         return {
           id: node.id,
           kind: 'whiskey_bar',
           keyHint: 'E',
-          label: `[E] Servir Uísque (${state.inventory.whiskey} rest.)`
+          label: `[E] Uísque (${state.inventory.whiskey})`
         };
       case 'sink':
         return {
           id: node.id,
           kind: 'sink',
           keyHint: 'E',
-          label: '[E] Pia: Beber Água / Cortar Alho'
+          label: state.inventory.garlic_bulb >= 2 ? '[E] Cortar Alho' : '[E] Beber Água'
         };
       case 'stove':
         return {
           id: node.id,
           kind: 'stove',
           keyHint: 'E',
-          label: `[E] Fogão: Cozinhar Costeleta (${state.inventory.frozen_steak})`
+          label: `[E] Cozinhar (${state.inventory.frozen_steak})`
         };
       case 'freezer':
         return {
@@ -1115,29 +1554,36 @@ export class CimarronScene extends ex.Scene {
           kind: 'freezer',
           keyHint: 'E',
           label: state.house.frozenFoodSpoiled
-            ? '[E] Freezer (Carne Estragada!)'
-            : `[E] Freezer (${state.house.freezerPowered ? 'Ligado' : 'Sem Energia!'})`
+            ? '[E] Freezer (Estragado)'
+            : `[E] Freezer (${state.inventory.frozen_steak})`
         };
       case 'bed':
         return {
           id: node.id,
           kind: 'bed',
           keyHint: 'E',
-          label: '[E] Dormir até o Amanhecer'
+          label: '[E] Dormir'
         };
       case 'workbench':
         return {
           id: node.id,
           kind: 'workbench',
           keyHint: 'E',
-          label: '[E] Bancada e Torno (Crafting)'
+          label: '[E] Bancada'
+        };
+      case 'microscope':
+        return {
+          id: node.id,
+          kind: 'microscope',
+          keyHint: 'E',
+          label: '[E] Microscópio'
         };
       case 'bathroom_meds':
         return {
           id: node.id,
           kind: 'bathroom_meds',
           keyHint: 'E',
-          label: `[E] Usar Bandagem (${state.inventory.bandage})`
+          label: `[E] Bandagem (${state.inventory.bandage})`
         };
       case 'garage_door':
         return {
@@ -1145,38 +1591,107 @@ export class CimarronScene extends ex.Scene {
           kind: 'garage_door',
           keyHint: 'E',
           label: state.house.garageDoorClosed
-            ? '[E] Abrir Porta da Garagem'
-            : '[E] Fechar Porta da Garagem'
+            ? '[E] Abrir Garagem'
+            : '[E] Fechar Garagem'
         };
       case 'generator':
         return {
           id: node.id,
           kind: 'generator',
           keyHint: 'E',
-          label: `[E] Gerador (${state.house.generatorRunning ? 'ON' : 'OFF'} | Comb. ${Math.round(state.house.generatorFuel)}%)`
+          label: `[E] Gerador (${Math.round(state.house.generatorFuel)}%)`
         };
+      case 'jeep': {
+        const canRefuel = state.inventory.gasoline_can > 0 && state.phase2Hooks.jeep.fuel < 99;
+        return {
+          id: node.id,
+          kind: 'jeep',
+          keyHint: 'E',
+          secondaryHint: canRefuel ? 'G' : undefined,
+          label: canRefuel
+            ? `[E] Entrar no Jipe · [Enter] Mapa de LA · [G] Abastecer (${Math.round(state.phase2Hooks.jeep.fuel)}%)`
+            : `[E] Entrar no Jipe · [Enter] Mapa de LA (${Math.round(state.phase2Hooks.jeep.fuel)}%)`
+        };
+      }
       case 'greenhouse':
         return {
           id: node.id,
           kind: 'greenhouse',
           keyHint: 'E',
-          label: `[E] Estufa de Alho (${state.house.garlicPlantsReady} prontos)`
+          label: `[E] Estufa (${state.house.garlicPlantsReady})`
         };
       case 'loot_crate':
         return {
           id: node.id,
           kind: 'loot_crate',
           keyHint: 'E',
-          label: '[E] Vasculhar Suprimentos na Casa Abandonada'
+          label: '[E] Vasculhar'
         };
       case 'corpse_pile':
         return {
           id: node.id,
           kind: 'corpse_pile',
           keyHint: 'E',
-          label: `[E] Descartar Corpos na Calçada (${state.house.corpsesOnSidewalk})`
+          label: `[E] Corpos (${state.house.corpsesOnSidewalk})`
+        };
+      case 'porch_bowl':
+        return {
+          id: node.id,
+          kind: 'porch_bowl',
+          keyHint: 'E',
+          label: '[E] Tigela do Cão'
+        };
+      case 'dog':
+        return {
+          id: node.id,
+          kind: 'dog',
+          keyHint: 'E',
+          label: state.phase2Hooks.dog.state === 'WARY' ? '[E] Acalmar Cão' : '[E] Cão'
+        };
+      case 'ruth':
+        return {
+          id: node.id,
+          kind: 'ruth',
+          keyHint: 'E',
+          label: '[E] Falar com Ruth'
+        };
+      case 'gas_pump':
+      case 'fire_pit':
+      case 'crypt':
+      case 'bookshelf':
+      case 'scavenge_exit':
+        return {
+          id: node.id,
+          kind: node.kind,
+          keyHint: 'E',
+          label: '[E] Interagir'
         };
     }
+  }
+
+  private syncDoorBlocker(
+    current: ex.Actor | null,
+    blocked: boolean,
+    name: string,
+    pos: Vec2
+  ): ex.Actor | null {
+    if (blocked) {
+      if (!current || current.isKilled()) {
+        const blocker = new ex.Actor({
+          name,
+          pos: ex.vec(pos.x, pos.y),
+          collider: ex.Shape.Box(16, 16),
+          collisionType: ex.CollisionType.Fixed
+        });
+        this.add(blocker);
+        return blocker;
+      }
+      return current;
+    }
+    if (current && !current.isKilled()) {
+      current.kill();
+    }
+    return null;
   }
 
   private syncHouseVisuals(state: GameState): void {
@@ -1185,12 +1700,43 @@ export class CimarronScene extends ex.Scene {
 
     if (state.house.doorBarred !== this.lastDoorBarred) {
       this.lastDoorBarred = state.house.doorBarred;
-      this.frontDoorActor.body.collisionType = state.house.doorBarred
-        ? ex.CollisionType.Fixed
-        : ex.CollisionType.PreventCollision;
+      this.frontDoorBlocker = this.syncDoorBlocker(
+        this.frontDoorBlocker,
+        state.house.doorBarred,
+        'front-door-blocker',
+        FRONT_DOOR_POS
+      );
       this.frontDoorActor.graphics.use(
         state.house.doorBarred ? proc.door_bar_locked : proc.door_bar_unlocked
       );
+    }
+
+    if (state.house.backDoorBarred !== this.lastBackDoorBarred) {
+      this.lastBackDoorBarred = state.house.backDoorBarred;
+      this.backDoorBlocker = this.syncDoorBlocker(
+        this.backDoorBlocker,
+        state.house.backDoorBarred,
+        'back-door-blocker',
+        BACK_DOOR_POS
+      );
+      this.backDoorActor.graphics.use(
+        state.house.backDoorBarred ? proc.door_bar_locked : proc.door_bar_unlocked
+      );
+    }
+
+    const hasMicroscope = state.phase2Hooks.research.microscopeOwned;
+    if (hasMicroscope !== this.lastMicroscopeVisible) {
+      this.lastMicroscopeVisible = hasMicroscope;
+      this.microscopeActor.graphics.isVisible = hasMicroscope;
+    }
+
+    const showBowl =
+      state.phase2Hooks.dog.state === 'WARY' ||
+      state.phase2Hooks.dog.foodOnPorch ||
+      state.phase2Hooks.dog.milkOnPorch;
+    if (showBowl !== this.lastPorchBowlVisible) {
+      this.lastPorchBowlVisible = showBowl;
+      this.porchBowlActor.graphics.isVisible = showBowl;
     }
 
     if (state.house.mirrorIntact !== this.lastMirrorIntact) {
@@ -1202,9 +1748,12 @@ export class CimarronScene extends ex.Scene {
 
     if (state.house.garageDoorClosed !== this.lastGarageClosed) {
       this.lastGarageClosed = state.house.garageDoorClosed;
-      this.garageDoorActor.body.collisionType = state.house.garageDoorClosed
-        ? ex.CollisionType.Fixed
-        : ex.CollisionType.PreventCollision;
+      this.garageDoorBlocker = this.syncDoorBlocker(
+        this.garageDoorBlocker,
+        state.house.garageDoorClosed,
+        'garage-door-blocker',
+        GARAGE_DOOR_POS
+      );
       this.garageDoorActor.graphics.opacity = state.house.garageDoorClosed ? 1 : 0.35;
     }
 
@@ -1308,8 +1857,14 @@ export class CimarronScene extends ex.Scene {
 
   private syncLighting(state: GameState, dtSeconds: number): void {
     const { phase, weather, timeOfDayMinutes, isDaylight } = state.time;
-    const minuteBucket = Math.floor(timeOfDayMinutes / 2);
-    const pxBucket = `${Math.floor(this.player.pos.x / 6)},${Math.floor(this.player.pos.y / 6)}`;
+    const minuteBucket = Math.floor(timeOfDayMinutes);
+    const pxBucket = `${Math.round(this.player.pos.x / 2)},${Math.round(this.player.pos.y / 2)}`;
+    const hasAmbientDarkness =
+      phase === 'NIGHT' ||
+      phase === 'DUSK' ||
+      phase === 'DAWN' ||
+      weather === 'OVERCAST' ||
+      weather === 'DUST_STORM';
 
     if (
       phase !== this.lastLightPhase ||
@@ -1317,7 +1872,7 @@ export class CimarronScene extends ex.Scene {
       state.house.generatorRunning !== this.lastLightGen ||
       isDaylight !== this.lastLightDaylight ||
       minuteBucket !== this.lastLightMinuteBucket ||
-      (!state.house.generatorRunning && pxBucket !== this.lastLightPlayerCell)
+      (hasAmbientDarkness && pxBucket !== this.lastLightPlayerCell)
     ) {
       this.lastLightPhase = phase;
       this.lastLightWeather = weather;
@@ -1339,16 +1894,19 @@ export class CimarronScene extends ex.Scene {
   }
 
   private checkDragPromptFallback(state: GameState, currentPrompt: InteractablePrompt | null): InteractablePrompt | null {
+    if (this.jeep?.isOccupied()) {
+      return currentPrompt;
+    }
     if (state.survival.draggingVampireId) {
       return {
         id: 'dragging-vampire',
         kind: 'corpse_pile',
         keyHint: 'F',
-        label: '[F] Soltar Vampiro (Arraste para a luz do sol!)'
+        label: '[F] Soltar'
       };
     }
 
-    // Check if near any COMA_DAY vampire to show [F] drag or [E]/[Space] stake hint
+    // Check if near any COMA_DAY vampire to show [F] drag / [Espaço] stake hint
     const px = this.player.pos.x;
     const py = this.player.pos.y;
     for (const v of state.vampires) {
@@ -1359,7 +1917,7 @@ export class CimarronScene extends ex.Scene {
             id: `coma-${v.id}`,
             kind: currentPrompt?.kind ?? 'corpse_pile',
             keyHint: 'F',
-            label: `[F] Arrastar ${v.name} | [Espaço] Cravar Estaca`
+            label: '[F] Arrastar · [Espaço] Estaca'
           };
         }
       }
@@ -1368,9 +1926,36 @@ export class CimarronScene extends ex.Scene {
     return currentPrompt;
   }
 
-  override onPreUpdate(_engine: ex.Engine, elapsedMs: number): void {
+  private syncCameraEffects(state: GameState, dtSeconds: number): void {
+    // Combine hurt shake + hangover screen tremor safely on camera.pos offset without fighting elasticToActor
+    let offsetX = 0;
+    let offsetY = 0;
+
+    if (this.hurtShakeTimer > 0) {
+      this.hurtShakeTimer = Math.max(0, this.hurtShakeTimer - dtSeconds);
+      const intensity = (this.hurtShakeTimer / 0.2) * 3.2;
+      offsetX += Math.sin(this.hurtShakeTimer * 185) * intensity;
+      offsetY += Math.cos(this.hurtShakeTimer * 210) * intensity;
+    }
+
+    if (state.started && state.survival.alive && state.survival.hangoverActive && !state.paused) {
+      this.hangoverTremorPhase += dtSeconds * 22;
+      offsetX += Math.sin(this.hangoverTremorPhase) * 0.8;
+      offsetY += Math.cos(this.hangoverTremorPhase * 1.37) * 0.6;
+    }
+
+    if (offsetX !== 0 || offsetY !== 0) {
+      this.camera.pos.setTo(this.camera.pos.x + offsetX, this.camera.pos.y + offsetY);
+    }
+  }
+
+  override onPreUpdate(engine: ex.Engine, elapsedMs: number): void {
     const dtSeconds = Math.min(0.1, elapsedMs / 1000);
     const state = this.opts.getState();
+
+    if (this.jeepExitCooldownFrames > 0) {
+      this.jeepExitCooldownFrames -= 1;
+    }
 
     // Handle fresh restart detection if GameState was replaced externally
     if (this.lastStartedDayCheck && !state.started) {
@@ -1378,12 +1963,33 @@ export class CimarronScene extends ex.Scene {
     }
     this.lastStartedDayCheck = state.started;
 
-    const playerPos: Vec2 = { x: this.player.pos.x, y: this.player.pos.y };
+    // Open WorldMap with [Enter] while driving the Jeep or standing beside it
+    if (state.started && !state.paused && state.survival.alive) {
+      if (this.jeep?.isOccupied()) {
+        this.player.pos.setTo(this.jeep.pos.x, this.jeep.pos.y);
+        if (engine.input.keyboard.wasPressed(ex.Keys.Enter)) {
+          this.opts.onOpenWorldMap?.();
+          return;
+        }
+      } else if (
+        this.jeepExitCooldownFrames <= 0 &&
+        engine.input.keyboard.wasPressed(ex.Keys.Enter) &&
+        this.computeNearestPrompt()?.kind === 'jeep'
+      ) {
+        this.opts.onOpenWorldMap?.();
+        return;
+      }
+    }
+
+    const playerPos: Vec2 = this.jeep?.isOccupied()
+      ? { x: this.jeep.pos.x, y: this.jeep.pos.y }
+      : { x: this.player.pos.x, y: this.player.pos.y };
 
     // Indoor detection
     const indoors =
-      pointInRect(playerPos.x, playerPos.y, NEVILLE_HOUSE_RECT) ||
-      pointInRect(playerPos.x, playerPos.y, NEVILLE_GARAGE_RECT);
+      !this.jeep?.isOccupied() &&
+      (pointInRect(playerPos.x, playerPos.y, NEVILLE_HOUSE_RECT) ||
+        pointInRect(playerPos.x, playerPos.y, NEVILLE_GARAGE_RECT));
     if (indoors !== this.lastIndoors) {
       this.lastIndoors = indoors;
       if (this.opts.onPlayerIndoorsChanged) {
@@ -1397,7 +2003,7 @@ export class CimarronScene extends ex.Scene {
     if (this.lookingThroughPeephole) {
       const distSq =
         (playerPos.x - PEEPHOLE_POS.x) ** 2 + (playerPos.y - PEEPHOLE_POS.y) ** 2;
-      if (distSq > 22 * 22 || !state.started || !state.survival.alive) {
+      if (distSq > 22 * 22 || !state.started || !state.survival.alive || this.jeep?.isOccupied()) {
         this.lookingThroughPeephole = false;
       }
     }
@@ -1405,13 +2011,56 @@ export class CimarronScene extends ex.Scene {
 
     // Advance pure simulation callbacks
     if (state.started && !state.paused && state.survival.alive) {
-      this.opts.onTickSimulation(dtSeconds, playerPos);
+      this.opts.onTickSimulation(
+        dtSeconds,
+        playerPos,
+        this.jeep?.isOccupied() ? { inJeepSpeed: this.jeep.getCurrentSpeed() } : undefined
+      );
     }
 
-    // Sync world visuals & vampire actors
+    // Keep camera following active target (Jeep vs Player)
+    if (this.jeep?.isOccupied() && this.lastCameraTarget !== 'jeep') {
+      this.configureCamera(engine, this.jeep);
+      this.lastCameraTarget = 'jeep';
+    } else if (!this.jeep?.isOccupied() && this.lastCameraTarget !== 'player') {
+      this.configureCamera(engine, this.player);
+      this.lastCameraTarget = 'player';
+    }
+
+    // Sync world visuals, NPCs & vampire actors
     this.syncHouseVisuals(state);
+    this.dogActor.syncFromState(state.phase2Hooks.dog, state.time.isDaylight, elapsedMs);
+    this.ruthActor.syncFromState(state.phase2Hooks.ruth, state.time.isDaylight, elapsedMs);
     this.syncVampires(elapsedMs);
     this.syncLighting(state, dtSeconds);
+    this.syncCameraEffects(state, dtSeconds);
+
+    // Subtle generator vibration while running
+    if (state.house.generatorRunning && state.started) {
+      this.generatorJitterPhase += dtSeconds * 42;
+      this.generatorActor.pos.setTo(
+        GENERATOR_POS.x + Math.sin(this.generatorJitterPhase) * 0.55,
+        GENERATOR_POS.y + Math.cos(this.generatorJitterPhase * 1.3) * 0.35
+      );
+    } else {
+      this.generatorActor.pos.setTo(GENERATOR_POS.x, GENERATOR_POS.y);
+    }
+
+    // Sync Ben Cortman floating speech bubble above night darkness
+    const benActor = this.vampireActors.get('vamp-ben-cortman');
+    const benTaunt = benActor?.getVisibleTaunt() ?? null;
+    if (benActor && benTaunt) {
+      if (benTaunt !== this.lastBenTauntText) {
+        this.lastBenTauntText = benTaunt;
+        this.benSpeechCanvas.flagDirty();
+      }
+      const clampedX = Math.max(56, Math.min(MAP_WIDTH - 56, benActor.pos.x));
+      const clampedY = Math.max(24, Math.min(MAP_HEIGHT - 12, benActor.pos.y - 12));
+      this.benSpeechActor.pos.setTo(clampedX, clampedY);
+      this.benSpeechActor.graphics.isVisible = true;
+    } else {
+      this.benSpeechActor.graphics.isVisible = false;
+    }
 
     // Contextual HUD prompt updates (only emitted on change)
     const nearest = this.computeNearestPrompt();
