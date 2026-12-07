@@ -1,4 +1,5 @@
 import {
+  BACK_DOOR_MAX_HEALTH,
   FREEZER_SPOIL_HOURS,
   GAME_MINUTES_PER_REAL_SECOND,
   GARLIC_MAX_DAYS,
@@ -114,7 +115,7 @@ export function breakMirror(state: GameState, bus: TypedEventBus): void {
 
 export function toggleDoorBar(state: GameState, bus: TypedEventBus): boolean {
   state.house.doorBarred = !state.house.doorBarred;
-  bus.emit('house:doorToggled', { barred: state.house.doorBarred });
+  bus.emit('house:doorToggled', { barred: state.house.doorBarred, door: 'front' });
   logNarrative(
     state,
     bus,
@@ -124,6 +125,50 @@ export function toggleDoorBar(state: GameState, bus: TypedEventBus): boolean {
     'info'
   );
   return state.house.doorBarred;
+}
+
+export function toggleBackDoorBar(state: GameState, bus: TypedEventBus): boolean {
+  state.house.backDoorBarred = !state.house.backDoorBarred;
+  bus.emit('house:doorToggled', { barred: state.house.backDoorBarred, door: 'back' });
+  logNarrative(
+    state,
+    bus,
+    state.house.backDoorBarred
+      ? 'Porta dos fundos (oficina/estufa) trancada com barra de ferro.'
+      : 'Porta dos fundos destrancada. Lembre-se de trancá-la antes do anoitecer!',
+    state.house.backDoorBarred ? 'info' : 'warning'
+  );
+  return state.house.backDoorBarred;
+}
+
+export function repairBackDoor(state: GameState, bus: TypedEventBus): boolean {
+  if (state.house.backDoorHealth >= BACK_DOOR_MAX_HEALTH) {
+    logNarrative(state, bus, 'A porta dos fundos já está reforçada.', 'info');
+    return false;
+  }
+  if (state.inventory.wood_plank <= 0) {
+    logNarrative(state, bus, 'Sem tábuas de madeira para reparar a porta dos fundos.', 'warning');
+    return false;
+  }
+  state.inventory.wood_plank -= 1;
+  state.house.backDoorHealth = BACK_DOOR_MAX_HEALTH;
+  logNarrative(state, bus, 'Porta dos fundos reforçada (100%).', 'info');
+  return true;
+}
+
+export function damageBackDoor(state: GameState, amount: number, bus: TypedEventBus): void {
+  if (amount <= 0) return;
+  const wasBroken = state.house.backDoorHealth <= 0;
+  state.house.backDoorHealth = Math.max(0, state.house.backDoorHealth - amount);
+  const breached = state.house.backDoorHealth <= 0;
+  bus.emit('house:backDoorDamaged', {
+    backDoorHealth: state.house.backDoorHealth,
+    breached
+  });
+  if (breached && !wasBroken) {
+    state.house.backDoorBarred = false;
+    logNarrative(state, bus, 'ALERTA! A porta dos fundos foi arrombada!', 'danger');
+  }
 }
 
 export function toggleGarageDoor(state: GameState, bus: TypedEventBus): boolean {
@@ -310,10 +355,13 @@ export function disposeCorpse(state: GameState, bus: TypedEventBus): boolean {
 }
 
 /**
- * Sleep is only safe when the front door is barred and all 6 windows are intact (not breached).
+ * Sleep is only safe when front door, back door, and garage door are secured,
+ * all 6 windows are intact (not breached), and no living vampire is inside.
  */
 export function isHouseSafeForSleep(state: GameState): boolean {
-  if (!state.house.doorBarred) return false;
+  if (state.phase2Hooks.ruth.finalSiegeActive) return false;
+  if (!state.house.doorBarred || state.house.doorHealth <= 0) return false;
+  if (!state.house.backDoorBarred || state.house.backDoorHealth <= 0) return false;
   if (!state.house.garageDoorClosed) return false;
   if (!Object.values(state.house.windows).every((win) => !win.breached)) return false;
   if (state.vampires.some((v) => v.state !== 'DEAD' && v.isInsideHouse)) return false;

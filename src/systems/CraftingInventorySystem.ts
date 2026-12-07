@@ -26,6 +26,11 @@ export const CRAFTING_RECIPES: Record<CraftingRecipeId, RecipeDefinition> = {
     label: 'Instalar Isolamento Acústico',
     cost: { wood_plank: 3, cloth_foam: 2 }
   },
+  craft_dust_shelter: {
+    id: 'craft_dust_shelter',
+    label: 'Construir Abrigo contra Poeira',
+    cost: { wood_plank: 2, cloth_foam: 2 }
+  },
   cook_steak: {
     id: 'cook_steak',
     label: 'Assar Costeleta no Fogão',
@@ -72,6 +77,11 @@ export function craftRecipe(state: GameState, recipeId: CraftingRecipeId, bus: T
     return false;
   }
 
+  if (recipeId === 'craft_dust_shelter' && state.house.dustShelterBuilt) {
+    logNarrative(state, bus, 'O abrigo contra poeira da bancada já está construído.', 'info');
+    return false;
+  }
+
   if (recipeId === 'cook_steak' && state.house.frozenFoodSpoiled) {
     logNarrative(
       state,
@@ -104,6 +114,16 @@ export function craftRecipe(state: GameState, recipeId: CraftingRecipeId, bus: T
         state,
         bus,
         'Isolamento acústico instalado! Os gritos de Ben Cortman foram abafados (-75% dreno de sanidade).',
+        'info'
+      );
+      return true;
+    }
+    case 'craft_dust_shelter': {
+      state.house.dustShelterBuilt = true;
+      logNarrative(
+        state,
+        bus,
+        'Abrigo contra poeira instalado na bancada! Agora você pode usar o microscópio durante tempestades.',
         'info'
       );
       return true;
