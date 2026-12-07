@@ -1,6 +1,8 @@
 import {
   DARK_INDOOR_ZONES,
   MELEE_BASE_DAMAGE,
+  MUZZLE_FORWARD_OFFSET_PX,
+  MUZZLE_HAND_Y_OFFSET_PX,
   PISTOL_BASE_DAMAGE,
   PISTOL_RANGE_PX,
   STAKE_RANGE_PX,
@@ -96,10 +98,10 @@ function segmentIntersectsRect(a: Vec2, b: Vec2, rect: Rect): boolean {
   return t0 <= t1;
 }
 
-function getSolidWallRects(state: GameState, includeChainlinkFence = false): Rect[] {
+export function getSolidWallRects(state: GameState, includeChainlinkFence = false): Rect[] {
   const w = state.house.windows;
   const walls: Rect[] = [
-    // Neville's House North (row 6, back door col 20 open, win-back-1 col 23)
+    // Neville's House North (row 6, back door col 20, win-back-1 col 23)
     tileRect(15, 6, 19, 6),
     tileRect(21, 6, 22, 6),
     tileRect(24, 6, 28, 6),
@@ -147,7 +149,8 @@ function getSolidWallRects(state: GameState, includeChainlinkFence = false): Rec
     { x: 16 * TILE_SIZE - 11, y: 28 * TILE_SIZE - 20, width: 22, height: 40 }
   ];
 
-  if (state.house.doorBarred) walls.push(tileRect(21, 15, 21, 15));
+  if (state.house.doorBarred && state.house.doorHealth > 0) walls.push(tileRect(21, 15, 21, 15));
+  if (state.house.backDoorBarred && state.house.backDoorHealth > 0) walls.push(tileRect(20, 6, 20, 6));
   if (state.house.garageDoorClosed) walls.push(tileRect(31, 15, 31, 15));
   if (!w['win-back-1'].breached) walls.push(tileRect(23, 6, 23, 6));
   if (!w['win-front-1'].breached) walls.push(tileRect(17, 15, 17, 15));
@@ -173,9 +176,10 @@ export function hasLineOfSight(
   from: Vec2,
   to: Vec2,
   state: GameState,
-  includeChainlinkFence = false
+  includeChainlinkFence = false,
+  wallRectsOverride?: readonly Rect[]
 ): boolean {
-  const walls = getSolidWallRects(state, includeChainlinkFence);
+  const walls = wallRectsOverride ?? getSolidWallRects(state, includeChainlinkFence);
   return !walls.some((wall) => segmentIntersectsRect(from, to, wall));
 }
 
@@ -322,10 +326,23 @@ function normalizeAimDir(aimDir: Vec2): Vec2 {
   return { x: aimDir.x / len, y: aimDir.y / len };
 }
 
+/**
+ * Computes the world-space pistol muzzle origin (~7px out along aim direction with a small vertical hand offset).
+ * Used as the pistol ray/LOS origin and as `combat:pistolFired.from`.
+ */
+export function getMuzzleOrigin(playerPos: Vec2, aimDir: Vec2): Vec2 {
+  const norm = normalizeAimDir(aimDir);
+  return {
+    x: playerPos.x + norm.x * MUZZLE_FORWARD_OFFSET_PX,
+    y: playerPos.y + MUZZLE_HAND_Y_OFFSET_PX + norm.y * MUZZLE_FORWARD_OFFSET_PX
+  };
+}
+
 function findPistolTarget(
   state: GameState,
   playerPos: Vec2,
-  normAim: Vec2
+  normAim: Vec2,
+  wallRectsOverride?: readonly Rect[]
 ): VampireEntityState | null {
   let bestTarget: VampireEntityState | null = null;
   let bestDist = Infinity;
@@ -344,7 +361,7 @@ function findPistolTarget(
       if (!inCone) continue;
     }
 
-    if (!hasLineOfSight(playerPos, v.pos, state)) continue;
+    if (!hasLineOfSight(playerPos, v.pos, state, false, wallRectsOverride)) continue;
 
     if (dist < bestDist) {
       bestDist = dist;
@@ -357,7 +374,8 @@ function findPistolTarget(
 
 function findStakeTarget(
   state: GameState,
-  playerPos: Vec2
+  playerPos: Vec2,
+  wallRectsOverride?: readonly Rect[]
 ): VampireEntityState | null {
   let bestExecutable: VampireEntityState | null = null;
   let bestExecutableDist = Infinity;
@@ -368,7 +386,7 @@ function findStakeTarget(
     if (v.state === 'DEAD') continue;
     const dist = Math.hypot(v.pos.x - playerPos.x, v.pos.y - playerPos.y);
     if (dist > STAKE_RANGE_PX) continue;
-    if (!hasLineOfSight(playerPos, v.pos, state, true)) continue;
+    if (!hasLineOfSight(playerPos, v.pos, state, true, wallRectsOverride)) continue;
 
     const canStakeExecute =
       v.state === 'COMA_DAY' ||
@@ -407,7 +425,8 @@ export function tryPlayerAttack(
   playerPos: Vec2,
   aimDir: Vec2,
   darkZones: readonly Rect[] = DARK_INDOOR_ZONES,
-  bus?: TypedEventBus
+  bus?: TypedEventBus,
+  wallRectsOverride?: readonly Rect[]
 ): PlayerAttackResult {
   const tool = state.survival.equippedTool;
   if (!state.survival.alive) {
@@ -426,17 +445,21 @@ export function tryPlayerAttack(
 
     state.inventory.pistol_ammo -= 1;
     const normAim = normalizeAimDir(aimDir);
-    const target = findPistolTarget(state, playerPos, normAim);
+    const muzzlePos = getMuzzleOrigin(playerPos, normAim);
+    const muzzleClear = hasLineOfSight(playerPos, muzzlePos, state, false, wallRectsOverride);
+    const target = muzzleClear ? findPistolTarget(state, muzzlePos, normAim, wallRectsOverride) : null;
 
     const endPos: Vec2 = target
       ? { ...target.pos }
-      : {
-          x: playerPos.x + normAim.x * PISTOL_RANGE_PX,
-          y: playerPos.y + normAim.y * PISTOL_RANGE_PX
-        };
+      : muzzleClear
+        ? {
+            x: muzzlePos.x + normAim.x * PISTOL_RANGE_PX,
+            y: muzzlePos.y + normAim.y * PISTOL_RANGE_PX
+          }
+        : { ...muzzlePos };
 
     bus?.emit('combat:pistolFired', {
-      from: { ...playerPos },
+      from: { ...muzzlePos },
       to: endPos,
       hit: Boolean(target)
     });
@@ -452,6 +475,14 @@ export function tryPlayerAttack(
       state.survival.accuracyMultiplier,
       bus
     );
+    bus?.emit('combat:hit', {
+      pos: { ...target.pos },
+      targetId: target.id,
+      damageType: 'BULLET',
+      dir: { ...normAim },
+      immune: res.immuneToBullet,
+      killed: res.killed
+    });
     if (!target.isDragged && state.survival.draggingVampireId === target.id) {
       state.survival.draggingVampireId = null;
     }
@@ -470,8 +501,14 @@ export function tryPlayerAttack(
   }
 
   if (tool === 'stake_hammer') {
-    const target = findStakeTarget(state, playerPos);
+    const normAim = normalizeAimDir(aimDir);
+    const target = findStakeTarget(state, playerPos, wallRectsOverride);
     if (!target) {
+      bus?.emit('combat:stakeSwing', {
+        pos: { ...playerPos },
+        dir: { ...normAim },
+        hit: false
+      });
       return { attacked: true, tool, hit: false, killed: false, stunned: false, targetId: null };
     }
 
@@ -497,6 +534,11 @@ export function tryPlayerAttack(
       }
 
       state.inventory.stake -= 1;
+      bus?.emit('combat:stakeSwing', {
+        pos: { ...playerPos },
+        dir: { ...normAim },
+        hit: true
+      });
       bus?.emit('combat:stakeDriven', {
         pos: { ...target.pos },
         targetId: target.id
@@ -509,6 +551,14 @@ export function tryPlayerAttack(
         state.survival.accuracyMultiplier,
         bus
       );
+      bus?.emit('combat:hit', {
+        pos: { ...target.pos },
+        targetId: target.id,
+        damageType: 'STAKE',
+        dir: { ...normAim },
+        immune: res.immuneToBullet,
+        killed: res.killed
+      });
       if (res.killed) {
         handleKilledOutdoorsCleanup(state, target, darkZones);
         bus?.emit('narrative:log', {
@@ -529,6 +579,11 @@ export function tryPlayerAttack(
     }
 
     // Awake target within melee range: hammer strike without wasting a wooden stake.
+    bus?.emit('combat:stakeSwing', {
+      pos: { ...playerPos },
+      dir: { ...normAim },
+      hit: true
+    });
     const res = applyVampireDamage(
       target,
       'MELEE',
@@ -536,6 +591,14 @@ export function tryPlayerAttack(
       state.survival.accuracyMultiplier,
       bus
     );
+    bus?.emit('combat:hit', {
+      pos: { ...target.pos },
+      targetId: target.id,
+      damageType: 'MELEE',
+      dir: { ...normAim },
+      immune: res.immuneToBullet,
+      killed: res.killed
+    });
     if (!target.isDragged && state.survival.draggingVampireId === target.id) {
       state.survival.draggingVampireId = null;
     }

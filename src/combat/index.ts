@@ -1,5 +1,7 @@
 export {
   applyVampireDamage,
+  getMuzzleOrigin,
+  getSolidWallRects,
   hasLineOfSight,
   isPointInRect,
   isPositionInSunlight,
