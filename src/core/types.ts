@@ -31,7 +31,7 @@ export interface TimeWeatherState {
   isDaylight: boolean;
 }
 
-export type EquippedTool = 'stake_hammer' | 'pistol' | 'repair_hammer';
+export type EquippedTool = 'stake_hammer' | 'pistol' | 'repair_hammer' | 'syringe';
 
 export type GameOverReason = 'DIED' | 'INSANITY';
 
@@ -76,6 +76,8 @@ export interface HouseDefenseState {
   windows: Record<WindowId, WindowDefense>;
   doorBarred: boolean;
   doorHealth: number;
+  backDoorBarred: boolean;
+  backDoorHealth: number;
   mirrorIntact: boolean;
   garageDoorClosed: boolean;
   generatorRunning: boolean;
@@ -90,6 +92,7 @@ export interface HouseDefenseState {
   garlicPlantsReady: number;
   corpsesOnSidewalk: number;
   doorWorldPos: Vec2;
+  backDoorWorldPos: Vec2;
   generatorWorldPos: Vec2;
 }
 
@@ -105,7 +108,13 @@ export type ItemId =
   | 'water_bottle'
   | 'whiskey'
   | 'bandage'
-  | 'cloth_foam';
+  | 'cloth_foam'
+  | 'syringe'
+  | 'blood_sample_living'
+  | 'blood_sample_undead'
+  | 'medical_book'
+  | 'milk_can'
+  | 'battery';
 
 export type InventoryState = Record<ItemId, number>;
 
@@ -113,6 +122,7 @@ export type CraftingRecipeId =
   | 'craft_stake'
   | 'craft_garlic_necklace'
   | 'craft_soundproofing'
+  | 'craft_dust_shelter'
   | 'cook_steak';
 
 export type VampireType = 'LIVING_INFECTED' | 'UNDEAD' | 'BEN_CORTMAN';
@@ -149,10 +159,13 @@ export interface VampireEntityState {
   isInsideHouse: boolean;
   isDragged: boolean;
   lastTaunt: string | null;
+  /** True once Neville has drawn a blood sample from this vampire with a syringe. */
+  sampleCollected?: boolean;
 }
 
 export type InteractableKind =
   | 'front_door'
+  | 'back_door'
   | 'peephole'
   | 'window'
   | 'turntable'
@@ -162,12 +175,22 @@ export type InteractableKind =
   | 'freezer'
   | 'bed'
   | 'workbench'
+  | 'microscope'
   | 'bathroom_meds'
   | 'garage_door'
   | 'generator'
   | 'greenhouse'
   | 'loot_crate'
-  | 'corpse_pile';
+  | 'corpse_pile'
+  | 'jeep'
+  | 'porch_bowl'
+  | 'dog'
+  | 'ruth'
+  | 'gas_pump'
+  | 'fire_pit'
+  | 'crypt'
+  | 'bookshelf'
+  | 'scavenge_exit';
 
 export interface InteractablePrompt {
   id: string;
@@ -178,7 +201,120 @@ export interface InteractablePrompt {
   windowId?: WindowId;
 }
 
+export type CampaignAct = 1 | 2 | 3 | 4 | 5;
+
+export type LocationId =
+  | 'CIMARRON'
+  | 'GAS_STATION'
+  | 'INGLEWOOD_MARKET'
+  | 'SEARS'
+  | 'LIBRARY'
+  | 'CEMETERY'
+  | 'FIRE_PIT';
+
+export interface JeepState {
+  /** Fuel tank level [0, 100]. */
+  fuel: number;
+  /** Mechanical integrity [0, 100]. */
+  condition: number;
+  location: LocationId;
+  /** Last in-game day on which spare gasoline cans were filled at the Gas Station pump. */
+  lastGasPumpDay?: number;
+}
+
+export interface ResearchBloodSamples {
+  living: number;
+  undead: number;
+}
+
+export interface ResearchState {
+  medicalBooks: number;
+  microscopeOwned: boolean;
+  bloodSamples: ResearchBloodSamples;
+  /** Completed microscope stages [0, 3]. */
+  analyzedStages: number;
+  analyzed: boolean;
+  bacillusDiscovered: boolean;
+}
+
+export type DogStateKind = 'ABSENT' | 'WARY' | 'TRUSTING' | 'SICK' | 'GONE';
+
+export interface DogState {
+  state: DogStateKind;
+  /** Trust level [0, 100]. */
+  trust: number;
+  foodOnPorch: boolean;
+  milkOnPorch: boolean;
+  daysTrusted: number;
+  daysSick: number;
+}
+
+export type RuthStateKind = 'ABSENT' | 'MET' | 'IN_HOUSE' | 'REVEALED' | 'GONE';
+
+export interface RuthState {
+  state: RuthStateKind;
+  garlicTested: boolean;
+  letterRead: boolean;
+  finalSiegeActive: boolean;
+  siegeStartDay?: number;
+  siegeSurvivedDawn?: boolean;
+}
+
+export type EndingKind = 'I_AM_LEGEND';
+
+export interface EndingState {
+  reached: boolean;
+  kind: EndingKind | null;
+  day: number | null;
+}
+
+export interface TravelCost {
+  /** One-way travel duration in game minutes. */
+  minutes: number;
+  /** One-way jeep fuel cost (0..100 scale). */
+  fuel: number;
+}
+
+export interface LootEntry {
+  itemId: ItemId;
+  min: number;
+  max: number;
+  weight: number;
+}
+
+export interface LocationDefinition {
+  id: LocationId;
+  name: string;
+  subtitle: string;
+  description: string;
+  /** Normalized coordinates [0, 1] for WorldMapScene placement. */
+  mapPos: Vec2;
+  travelCost: TravelCost;
+  hasScavengeMap: boolean;
+  recommendedAct: CampaignAct;
+  lootTable: readonly LootEntry[];
+}
+
+export interface ActMetadata {
+  act: CampaignAct;
+  title: string;
+  subtitle: string;
+  objective: string;
+}
+
+export interface MicroscopeStageConfig {
+  stage: 1 | 2 | 3;
+  label: string;
+  sampleType: 'living' | 'undead';
+  focusMin: number;
+  focusMax: number;
+  lightMin: number;
+  lightMax: number;
+  finding: string;
+}
+
 export interface Phase2HooksState {
+  // Legacy scalar fields kept in sync for backward compatibility
   microscopeUnlocked: boolean;
   bacillusDiscovered: boolean;
   bloodSamplesCollected: number;
@@ -186,7 +322,19 @@ export interface Phase2HooksState {
   jeepUnlocked: boolean;
   dogTrustLevel: number;
   dogEncountered: boolean;
-  currentAct: 1 | 2 | 3 | 4 | 5;
+  currentAct: CampaignAct;
+
+  // Evolved campaign state (Milestones 3 & 4)
+  sunDiscovered: boolean;
+  sunTestCompleted: boolean;
+  currentLocation: LocationId;
+  visitedLocations: LocationId[];
+  lootedLocationsToday: LocationId[];
+  jeep: JeepState;
+  research: ResearchState;
+  dog: DogState;
+  ruth: RuthState;
+  ending: EndingState;
 }
 
 export type NarrativeSeverity = 'info' | 'warning' | 'danger' | 'taunt';
