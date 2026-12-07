@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Eu Sou a Lenda — Rua Cimarron, 1976</title>
+    <meta
+      name="description"
+      content="Jogo 2D Top-Down de sobrevivência psicológica e tática inspirado com fidelidade em Eu Sou a Lenda (Richard Matheson, 1954). Jogue direto no navegador."
+    />
+    <meta name="theme-color" content="#12110f" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div class="crt-grain" aria-hidden="true"></div>
+    <div class="crt-scanlines" aria-hidden="true"></div>
+
+    <header class="topbar">
+      <div class="container topbar-inner">
+        <a class="brand" href="#topo" aria-label="Início">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <span>RUA CIMARRON · 1976</span>
+        </a>
+        <nav class="nav-links" aria-label="Navegação principal">
+          <a href="#fidelidade">O Livro</a>
+          <a href="#galeria">Galeria</a>
+          <a href="#atos">5 Atos</a>
+          <a href="#controles">Controles</a>
+          <a href="#arquitetura">Arquitetura</a>
+          <a class="nav-cta" href="./play/">▶ Jogar</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="topo">
+      <!-- HERO -->
+      <section class="hero">
+        <div class="container hero-grid">
+          <div class="hero-copy">
+            <p class="eyebrow">
+              <span class="tag">COMPTON, LOS ANGELES · JAN 1976</span>
+              <span>RICHARD MATHESON (1954)</span>
+            </p>
+            <h1>
+              Eu Sou a Lenda
+              <span class="subtitle-line">Rua Cimarron, 1976</span>
+            </h1>
+            <p class="hero-lead">
+              Sobrevivência psicológica e tática em 2D Top-Down fiel ao romance clássico de
+              <strong>Richard Matheson (1954)</strong>. Sem clichês de ação frenética: aqui você
+              vive a solidão, a rotina diurna, a pesquisa científica e o cerco noturno de
+              <strong>Ben Cortman</strong> na pele de <strong>Robert Neville</strong>.
+            </p>
+
+            <div class="hero-actions">
+              <a class="btn btn-primary" href="./play/">
+                <span class="btn-icon" aria-hidden="true">▶</span>
+                <span>Jogar Agora no Navegador</span>
+              </a>
+              <a
+                class="btn btn-secondary"
+                href="https://github.com/Bruno-Bras/jucijogo"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Ver Código no GitHub
+              </a>
+              <a
+                class="btn btn-ghost"
+                href="https://github.com/Bruno-Bras/jucijogo/issues"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Cronograma &amp; Issues
+              </a>
+            </div>
+
+            <dl class="hero-stats">
+              <div class="stat-card">
+                <dt>Campanha</dt>
+                <dd>5 Atos Fiéis ao Livro</dd>
+              </div>
+              <div class="stat-card">
+                <dt>Expedições</dt>
+                <dd>6 Locais em Los Angeles</dd>
+              </div>
+              <div class="stat-card">
+                <dt>Qualidade</dt>
+                <dd>39 Testes · TS Strict</dd>
+              </div>
+              <div class="stat-card">
+                <dt>Execução</dt>
+                <dd>100% Web · Zero Plugins</dd>
+              </div>
+            </dl>
+          </div>
+
+          <figure class="hero-frame">
+            <button
+              type="button"
+              class="shot-trigger"
+              data-src="./images/night_siege_ben.png"
+              data-caption="Cerco noturno às 18:41 na Rua Cimarron: Ben Cortman provoca Robert Neville do lado de fora."
+              aria-label="Ampliar captura de tela do cerco noturno"
+            >
+              <img
+                src="./images/night_siege_ben.png"
+                alt="Cerco noturno na Rua Cimarron com Ben Cortman provocando Robert Neville"
+                class="pixel-shot"
+              />
+              <span class="shot-badge">CAPTURA REAL · 18:41 · D1</span>
+            </button>
+            <figcaption>
+              “Venha aqui fora, Robert... está com medo?” — Ben Cortman na calçada da Rua Cimarron.
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <!-- SOBRE & FIDELIDADE -->
+      <section id="fidelidade" class="section">
+        <div class="container">
+          <div class="section-header">
+            <p class="section-kicker">DOSSIÊ DE SOBREVIVÊNCIA</p>
+            <h2>Sobre o Jogo &amp; Fidelidade ao Livro</h2>
+            <p class="section-desc">
+              Cada sistema mecânico traduz diretamente os dilemas físicos, psicológicos e científicos
+              enfrentados por Robert Neville no romance original de 1954.
+            </p>
+          </div>
+
+          <div class="cards-grid">
+            <article class="dossier-card">
+              <span class="card-index">01 · PROTAGONISTA</span>
+              <h3>Robert Neville, 36 anos</h3>
+              <p>
+                Último humano não infectado em Los Angeles. Gerencie Saúde, Sanidade, Fome, Sede e
+                Energia entre reparos diurnos, música clássica na vitrola e o risco da ressaca caso
+                abuse do uísque para suportar as noites.
+              </p>
+            </article>
+
+            <article class="dossier-card">
+              <span class="card-index">02 · BIOLOGIA DA PRAGA</span>
+              <h3>Vivos Infectados vs. Mortos-Vivos</h3>
+              <p>
+                Vivos infectados caem com tiros de pistola <code>.38</code>. Já os verdadeiros
+                <strong>mortos-vivos são imunes a balas</strong> — disparos apenas os atordoam por
+                alguns segundos. Só morrem com <strong>estaca de madeira</strong> no coma diurno ou
+                arrastados ao <strong>sol</strong> (<code>F</code>).
+              </p>
+            </article>
+
+            <article class="dossier-card">
+              <span class="card-index">03 · PRESSÃO PSICOLÓGICA</span>
+              <h3>Ben Cortman &amp; O Cerco</h3>
+              <p>
+                Seu antigo vizinho lidera a vigília noturna na calçada, gritando provocações que
+                drenam a sanidade. Fabricar isolamento acústico na bancada reduz o desgaste mental,
+                enquanto o primeiro ataque à porta estilhaça o espelho da entrada.
+              </p>
+            </article>
+
+            <article class="dossier-card">
+              <span class="card-index">04 · PERCEPÇÃO DO TEMPO</span>
+              <h3>Relógio de Pulso &amp; Clima Nublado</h3>
+              <p>
+                Um dia inteiro dura 10 minutos reais (<code>05:30–18:20</code> dia). Em dias
+                <strong>nublados</strong>, o indicador solar some do HUD — se você esquecer de dar
+                corda no relógio a cada 24h (<code>R</code>), os ponteiros congelam silenciosamente
+                em um horário falso.
+              </p>
+            </article>
+
+            <article class="dossier-card">
+              <span class="card-index">05 · FORTIFICAÇÃO</span>
+              <h3>Alho, Tapumes &amp; Gerador</h3>
+              <p>
+                Cultive e pendure colares de alho (validade de 3 dias) nas 6 janelas, sele a porta
+                frontal com barra de ferro e mantenha o gerador abastecido. Sem energia, as luzes
+                apagam, a vitrola cala e as costeletas do freezer estragam.
+              </p>
+            </article>
+
+            <article class="dossier-card">
+              <span class="card-index">06 · EXPEDIÇÕES EM LA</span>
+              <h3>Jipe Willys &amp; 6 Locais Icônicos</h3>
+              <p>
+                Dirija pela Rua Cimarron e abra o mapa de Los Angeles (<code>Enter</code>) para
+                expedições cronometradas ao Posto Oeste, Poço de Fogo, Mercado de Inglewood, Loja
+                Sears, Cemitério (Cripta de Virgínia) e Biblioteca de LA.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- GALERIA -->
+      <section id="galeria" class="section section-alt">
+        <div class="container">
+          <div class="section-header">
+            <p class="section-kicker">REGISTROS DE CAMPO</p>
+            <h2>Galeria Real do Jogo</h2>
+            <p class="section-desc">
+              Capturas diretas da versão jogável em pixel art <code>16×16</code>. Clique em qualquer
+              imagem para inspecionar em tela cheia.
+            </p>
+          </div>
+
+          <div class="gallery-grid">
+            <figure class="gallery-card">
+              <button
+                type="button"
+                class="shot-trigger"
+                data-src="./images/combat_pistol.png"
+                data-caption="Combate tático com pistola .38 diante da fachada da Rua Cimarron — tapumes pregados, colares de alho e olho mágico na porta."
+                aria-label="Ampliar imagem: Combate com pistola .38"
+              >
+                <img
+                  src="./images/combat_pistol.png"
+                  alt="Robert Neville atirando com pistola .38 na calçada da Rua Cimarron"
+                  class="pixel-shot"
+                  loading="lazy"
+                />
+              </button>
+              <figcaption>
+                <strong>Combate Tático (.38)</strong>
+                <span>Defesa diurna diante da fachada fortificada com tapumes e colares de alho.</span>
+              </figcaption>
+            </figure>
+
+            <figure class="gallery-card">
+              <button
+                type="button"
+                class="shot-trigger"
+                data-src="./images/jeep_cimarron.png"
+                data-caption="Jipe militar Willys dirigível na Rua Cimarron com faróis funcionais, buzina e integração ao mapa de expedição."
+                aria-label="Ampliar imagem: Jipe Willys na Rua Cimarron"
+              >
+                <img
+                  src="./images/jeep_cimarron.png"
+                  alt="Jipe militar Willys na Rua Cimarron com faróis acesos"
+                  class="pixel-shot"
+                  loading="lazy"
+                />
+              </button>
+              <figcaption>
+                <strong>Jipe Militar Willys</strong>
+                <span>Dirigível pela rua com faróis (<code>F</code>), buzina e viagem rápida.</span>
+              </figcaption>
+            </figure>
+
+            <figure class="gallery-card">
+              <button
+                type="button"
+                class="shot-trigger"
+                data-src="./images/night_siege_ben.png"
+                data-caption="Anoitecer na Rua Cimarron (18:41): Ben Cortman provoca Neville enquanto infectados rondam na escuridão."
+                aria-label="Ampliar imagem: Cerco noturno com Ben Cortman"
+              >
+                <img
+                  src="./images/night_siege_ben.png"
+                  alt="Cerco noturno com provocação de Ben Cortman"
+                  class="pixel-shot"
+                  loading="lazy"
+                />
+              </button>
+              <figcaption>
+                <strong>Cerco Noturno &amp; Ben Cortman</strong>
+                <span>Pressão psicológica constante e alerta de porta aberta após o pôr do sol.</span>
+              </figcaption>
+            </figure>
+
+            <figure class="gallery-card">
+              <button
+                type="button"
+                class="shot-trigger"
+                data-src="./images/world_map.png"
+                data-caption="Mapa de expedição de Los Angeles (1976): 6 locais exploráveis conectados à Rua Cimarron com cálculo de tempo e combustível."
+                aria-label="Ampliar imagem: Mapa de Los Angeles"
+              >
+                <img
+                  src="./images/world_map.png"
+                  alt="Mapa de expedição de Los Angeles 1976 com 7 pontos"
+                  class="pixel-shot"
+                  loading="lazy"
+                />
+              </button>
+              <figcaption>
+                <strong>Mapa de Expedição (LA, 1976)</strong>
+                <span>Roteamento entre 6 destinos com custo de combustível e horário previsto.</span>
+              </figcaption>
+            </figure>
+
+            <figure class="gallery-card gallery-card-wide">
+              <button
+                type="button"
+                class="shot-trigger"
+                data-src="./images/microscope_modal.png"
+                data-caption="Análise hematológica no microscópio: ajuste foco micrométrico e luz/diafragma nos 3 estágios para identificar o bacilo vampiris."
+                aria-label="Ampliar imagem: Minigame do Microscópio"
+              >
+                <img
+                  src="./images/microscope_modal.png"
+                  alt="Interface do microscópio para análise hematológica do bacilo vampiris"
+                  class="pixel-shot"
+                  loading="lazy"
+                />
+              </button>
+              <figcaption>
+                <strong>Microscópio &amp; Análise Hematológica</strong>
+                <span>
+                  Examine lâminas de vivos e mortos-vivos calibrando foco e diafragma até isolar
+                  o bacilo <em>vampiris</em>.
+                </span>
+              </figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5 ATOS -->
+      <section id="atos" class="section">
+        <div class="container">
+          <div class="section-header">
+            <p class="section-kicker">ARCO NARRATIVO · MILESTONES 1–4 CONCLUÍDOS</p>
+            <h2>Os 5 Atos da Campanha</h2>
+            <p class="section-desc">
+              A campanha completa acompanha toda a jornada de Neville — da rotina solitária ao
+              desfecho clássico que dá título à obra.
+            </p>
+          </div>
+
+          <ol class="acts-timeline">
+            <li class="act-item">
+              <div class="act-marker">ATO 1</div>
+              <div class="act-body">
+                <h3>A Rotina <span class="act-sub">Janeiro de 1976 · Rua Cimarron</span></h3>
+                <p>
+                  Sobreviva às noites atrás de tapumes, colares de alho e barra de ferro. Abasteça
+                  o gerador, mantenha a vitrola tocando e leve os corpos acumulados na calçada para
+                  o Poço de Fogo de Compton antes que abalem sua sanidade.
+                </p>
+              </div>
+            </li>
+
+            <li class="act-item">
+              <div class="act-marker">ATO 2</div>
+              <div class="act-body">
+                <h3>A Descoberta do Sol <span class="act-sub">Cripta de Virgínia</span></h3>
+                <p>
+                  Excursione até o Cemitério para desvendar na Cripta de Virgínia por que o sol
+                  destrói instantaneamente os mortos-vivos — desbloqueando o arraste de corpos em
+                  coma diurno para a luz solar (<code>F</code>).
+                </p>
+              </div>
+            </li>
+
+            <li class="act-item">
+              <div class="act-marker">ATO 3</div>
+              <div class="act-body">
+                <h3>A Ciência <span class="act-sub">Em busca da origem da praga</span></h3>
+                <p>
+                  Recolha tratados médicos na Biblioteca Pública de LA, obtenha o microscópio na
+                  Loja Sears, colete amostras de sangue com a seringa (<code>4</code>) e isole o
+                  bacilo <em>vampiris</em> na bancada de análise hematológica.
+                </p>
+              </div>
+            </li>
+
+            <li class="act-item">
+              <div class="act-marker">ATO 4</div>
+              <div class="act-body">
+                <h3>O Cachorro <span class="act-sub">Um sinal de vida em Compton</span></h3>
+                <p>
+                  Um cão vira-lata aparece rondando os arredores. Aproxime-se sem correr ou atirar,
+                  deixe comida ou leite na varanda e conquiste sua confiança — um dos capítulos mais
+                  marcantes e trágicos do livro.
+                </p>
+              </div>
+            </li>
+
+            <li class="act-item act-item-final">
+              <div class="act-marker">ATO 5</div>
+              <div class="act-body">
+                <h3>Ruth &amp; “Eu Sou a Lenda” <span class="act-sub">A Nova Sociedade</span></h3>
+                <p>
+                  Encontre Ruth à luz do dia, descubra a verdade com o teste do alho e enfrente o
+                  cerco final da Nova Sociedade — culminando no epílogo fiel ao romance de 1954.
+                </p>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- CONTROLES -->
+      <section id="controles" class="section section-alt">
+        <div class="container">
+          <div class="section-header">
+            <p class="section-kicker">MANUAL DE CAMPO</p>
+            <h2>Controles Essenciais</h2>
+            <p class="section-desc">
+              HUD discreto focado nos cantos da tela para manter a Rua Cimarron limpa. Todos os
+              atalhos também ficam disponíveis a qualquer momento pressionando <code>Tab</code>.
+            </p>
+          </div>
+
+          <div class="controls-grid">
+            <div class="control-group">
+              <h3>Movimento &amp; Ações na Casa</h3>
+              <table class="controls-table">
+                <tbody>
+                  <tr>
+                    <td><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> / Setas</td>
+                    <td>Mover Robert Neville (ou dirigir o Jipe Willys)</td>
+                  </tr>
+                  <tr>
+                    <td><kbd>Shift</kbd></td>
+                    <td>Correr (consome energia; evite perto do cachorro)</td>
+                  </tr>
+                  <tr>
+                    <td><kbd>E</kbd></td>
+                    <td>Interagir (trancar porta frontal, tapumes, cama, vitrola, estufa, gerador, saquear)</td>
+                  </tr>
+                  <tr>
+                    <td><kbd>G</kbd></td>
+                    <td>Pendurar / renovar colar de alho na janela próxima (ou abastecer Jipe)</td>
+                  </tr>
+                  <tr>
+                    <td><kbd>F</kbd></td>
+                    <td>Arrastar / soltar vampiro em coma diurno para o sol (ou faróis do Jipe)</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="control-group">
+              <h3>Combate, Jipe &amp; Interface</h3>
+              <table class="controls-table">
+                <tbody>
+                  <tr>
+                    <td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td>
+                    <td>Equipar Estaca+Martelo, Pistola <code>.38</code>, Martelo de Reparo, Seringa</td>
+                  </tr>
+                  <tr>
+                    <td><kbd>Espaço</kbd> / Clique</td>
+                    <td>Atacar, usar ferramenta equipada (ou buzinar no Jipe)</td>
+                  </tr>
+                  <tr>
+                    <td><kbd>Enter</kbd></td>
+                    <td>Abrir Mapa de Expedição de LA (dentro ou ao lado do Jipe)</td>
+                  </tr>
+                  <tr>
+                    <td><kbd>Tab</kbd> / <kbd>L</kbd> / <kbd>C</kbd></td>
+                    <td>Painel de Controles · Diário completo · Bancada &amp; 6 Janelas</td>
+                  </tr>
+                  <tr>
+                    <td><kbd>R</kbd> / <kbd>M</kbd></td>
+                    <td>Dar corda no relógio de pulso · Mutar / ativar áudio</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ARQUITETURA -->
+      <section id="arquitetura" class="section">
+        <div class="container">
+          <div class="section-header">
+            <p class="section-kicker">ENGENHARIA &amp; STACK</p>
+            <h2>Arquitetura &amp; Stack Técnica</h2>
+            <p class="section-desc">
+              Simulação desacoplada da engine gráfica, tipagem estrita e áudio sintetizado em tempo
+              real para rodar leve em qualquer navegador moderno.
+            </p>
+          </div>
+
+          <div class="stack-grid">
+            <div class="stack-card">
+              <h3>Excalibur.js 0.30.3</h3>
+              <p>
+                Engine 2D com renderização <code>pixelArt: true</code>, sprites e mapas em grade
+                <code>16×16</code>, câmera dinâmica e cenas dedicadas (Rua Cimarron, Mapa de LA e
+                cenas de expedição).
+              </p>
+            </div>
+            <div class="stack-card">
+              <h3>TypeScript Strict + Vite 6</h3>
+              <p>
+                Zero imports do Excalibur dentro de <code>src/core/</code>, <code>src/systems/</code>,
+                <code>src/ai/</code> e <code>src/combat/</code>. Build estático com caminhos
+                relativos pronto para o GitHub Pages.
+              </p>
+            </div>
+            <div class="stack-card">
+              <h3>Vitest · 39 Testes</h3>
+              <p>
+                Suíte unitária validando ciclo dia/noite, clima nublado, defesa das 6 janelas,
+                combate vivo vs. morto-vivo, pathfinding <code>48×32</code>, expedições e todos os
+                5 atos da campanha.
+              </p>
+            </div>
+            <div class="stack-card">
+              <h3>Web Audio Procedural</h3>
+              <p>
+                Vento noturno, vinil abafado na vitrola, pedras nos tapumes, estaca, disparos
+                <code>.38</code>, buzina e batimentos cardíacos gerados via Web Audio API — sem
+                dependências de arquivos MP3/WAV externos.
+              </p>
+            </div>
+          </div>
+
+          <div class="bottom-cta">
+            <div>
+              <h3>Pronto para enfrentar a primeira noite na Rua Cimarron?</h3>
+              <p>
+                Tranque a porta da frente antes das 18:20, dê corda no relógio e não confie apenas
+                no céu nublado.
+              </p>
+            </div>
+            <a class="btn btn-primary" href="./play/">▶ Jogar Agora no Navegador</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="container footer-inner">
+        <div>
+          <strong>Eu Sou a Lenda — Rua Cimarron, 1976</strong>
+          <p>
+            Projeto inspirado em <em>I Am Legend</em> (Richard Matheson, 1954). Desenvolvido com
+            TypeScript, Excalibur.js e Vite.
+          </p>
+        </div>
+        <div class="footer-links">
+          <a href="./play/">Jogar Online</a>
+          <a href="https://github.com/Bruno-Bras/jucijogo" target="_blank" rel="noopener noreferrer">
+            GitHub
+          </a>
+          <a
+            href="https://github.com/Bruno-Bras/jucijogo/issues"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Issues
+          </a>
+        </div>
+      </div>
+    </footer>
+
+    <!-- LIGHTBOX MODAL -->
+    <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-hidden="true">
+      <div class="lightbox-backdrop" data-close="true"></div>
+      <div class="lightbox-dialog">
+        <div class="lightbox-bar">
+          <span id="lightbox-counter">1 / 5</span>
+          <button
+            type="button"
+            id="lightbox-close"
+            class="lightbox-close"
+            aria-label="Fechar visualização"
+          >
+            [ESC] Fechar
+          </button>
+        </div>
+        <div class="lightbox-media">
+          <button type="button" id="lightbox-prev" class="lightbox-nav" aria-label="Anterior">
+            ‹
+          </button>
+          <img id="lightbox-img" src="" alt="" class="pixel-shot" />
+          <button type="button" id="lightbox-next" class="lightbox-nav" aria-label="Próxima">
+            ›
+          </button>
+        </div>
+        <p id="lightbox-caption" class="lightbox-caption"></p>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        const triggers = Array.from(document.querySelectorAll('.shot-trigger'));
+        const lightbox = document.getElementById('lightbox');
+        const imgEl = document.getElementById('lightbox-img');
+        const capEl = document.getElementById('lightbox-caption');
+        const counterEl = document.getElementById('lightbox-counter');
+        const closeBtn = document.getElementById('lightbox-close');
+        const prevBtn = document.getElementById('lightbox-prev');
+        const nextBtn = document.getElementById('lightbox-next');
+
+        if (!triggers.length || !lightbox || !imgEl || !capEl || !counterEl) return;
+
+        // Deduplicate gallery items (hero image also appears in gallery)
+        const items = [];
+        const seen = new Set();
+        for (const el of triggers) {
+          const src = el.getAttribute('data-src');
+          if (!src || seen.has(src)) continue;
+          seen.add(src);
+          const img = el.querySelector('img');
+          items.push({
+            src,
+            caption: el.getAttribute('data-caption') || '',
+            alt: img ? img.getAttribute('alt') || '' : ''
+          });
+        }
+
+        let currentIndex = 0;
+
+        function render(index) {
+          currentIndex = (index + items.length) % items.length;
+          const item = items[currentIndex];
+          imgEl.src = item.src;
+          imgEl.alt = item.alt;
+          capEl.textContent = item.caption;
+          counterEl.textContent = currentIndex + 1 + ' / ' + items.length;
+        }
+
+        function openAt(src) {
+          const idx = Math.max(
+            0,
+            items.findIndex((i) => i.src === src)
+          );
+          render(idx);
+          lightbox.classList.add('is-open');
+          lightbox.setAttribute('aria-hidden', 'false');
+          document.body.style.overflow = 'hidden';
+          closeBtn && closeBtn.focus();
+        }
+
+        function close() {
+          lightbox.classList.remove('is-open');
+          lightbox.setAttribute('aria-hidden', 'true');
+          document.body.style.overflow = '';
+        }
+
+        for (const el of triggers) {
+          el.addEventListener('click', () => {
+            openAt(el.getAttribute('data-src'));
+          });
+        }
+
+        closeBtn && closeBtn.addEventListener('click', close);
+        prevBtn && prevBtn.addEventListener('click', () => render(currentIndex - 1));
+        nextBtn && nextBtn.addEventListener('click', () => render(currentIndex + 1));
+
+        lightbox.addEventListener('click', (ev) => {
+          if (ev.target && ev.target.getAttribute('data-close') === 'true') {
+            close();
+          }
+        });
+
+        window.addEventListener('keydown', (ev) => {
+          if (!lightbox.classList.contains('is-open')) return;
+          if (ev.key === 'Escape') close();
+          else if (ev.key === 'ArrowLeft') render(currentIndex - 1);
+          else if (ev.key === 'ArrowRight') render(currentIndex + 1);
+        });
+      })();
+    </script>
+  </body>
+</html>
