@@ -1,12 +1,17 @@
 import type {
+  CampaignAct,
   CraftingRecipeId,
   DamageType,
   DayPhase,
+  DogStateKind,
+  EndingKind,
   EquippedTool,
   GameOverReason,
   InteractablePrompt,
   ItemId,
+  LocationId,
   NarrativeSeverity,
+  RuthStateKind,
   Vec2,
   VampireType,
   WeatherType,
@@ -26,7 +31,8 @@ export interface GameEventMap {
   'house:windowDamaged': { windowId: WindowId; woodHealth: number; source: 'rock' | 'claw' };
   'house:windowBreached': { windowId: WindowId };
   'house:garlicFaded': { windowId: WindowId };
-  'house:doorToggled': { barred: boolean };
+  'house:doorToggled': { barred: boolean; door?: 'front' | 'back' };
+  'house:backDoorDamaged': { backDoorHealth: number; breached: boolean };
   'house:mirrorBroken': Record<string, never>;
   'house:generatorStateChanged': { running: boolean; fuel: number; health: number };
   'house:turntableToggled': { playing: boolean };
@@ -48,19 +54,56 @@ export interface GameEventMap {
 
   'combat:pistolFired': { from: Vec2; to: Vec2; hit: boolean };
   'combat:stakeDriven': { pos: Vec2; targetId: string };
-  'combat:playerHurt': { amount: number; sourceId: string };
+  'combat:stakeSwing': { pos: Vec2; dir: Vec2; hit: boolean };
+  'combat:hit': {
+    pos: Vec2;
+    targetId: string;
+    damageType: DamageType;
+    dir: Vec2;
+    immune: boolean;
+    killed: boolean;
+  };
+  'combat:playerHurt': { amount: number; sourceId: string; pos: Vec2; fromDir: Vec2 };
+
+  'travel:departed': { from: LocationId; location: LocationId; minutes: number; fuel: number };
+  'travel:arrived': { location: LocationId; minutes: number; fuel: number; firstVisit: boolean };
+
+  'research:sampleCollected': {
+    sampleType: 'living' | 'undead';
+    vampireId: string;
+    totalLiving: number;
+    totalUndead: number;
+  };
+  'research:analysisResult': {
+    stage: number;
+    success: boolean;
+    bacillusDiscovered: boolean;
+    sampleType: 'living' | 'undead';
+    message: string;
+  };
+
+  'campaign:actChanged': { previousAct: CampaignAct; act: CampaignAct; title: string; subtitle: string };
+  'campaign:sunDiscovered': { day: number };
+  'dog:stateChanged': { previousState: DogStateKind; state: DogStateKind; trust: number };
+  'ruth:stateChanged': { previousState: RuthStateKind; state: RuthStateKind };
+  'campaign:ending': { kind: EndingKind; day: number; title: string; epilogue: string };
 
   'narrative:log': { text: string; severity: NarrativeSeverity; timestamp: string };
 
   'ui:promptChanged': { prompt: InteractablePrompt | null };
   'ui:craftRequested': { recipeId: CraftingRecipeId };
   'ui:windWatchRequested': Record<string, never>;
-  'ui:consumeRequested': { itemId: Extract<ItemId, 'whiskey' | 'canned_food' | 'frozen_steak' | 'water_bottle' | 'bandage'> };
+  'ui:consumeRequested': {
+    itemId: Extract<ItemId, 'whiskey' | 'canned_food' | 'frozen_steak' | 'water_bottle' | 'bandage' | 'milk_can'>;
+  };
   'ui:toolSelected': { tool: EquippedTool };
   'ui:startRequested': Record<string, never>;
   'ui:restartRequested': Record<string, never>;
   'ui:sleepRequested': Record<string, never>;
   'ui:toggleCraftModal': { open?: boolean };
+  'ui:toggleMicroscopeModal': { open?: boolean };
+  'ui:openWorldMap': Record<string, never>;
+  'ui:travelRequested': { location: LocationId };
 }
 
 export type EventKey = keyof GameEventMap;
