@@ -1,20 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canVampireReach,
   startOrStopDraggingVampire,
   updateVampires
 } from '../../src/ai';
 import {
   applyVampireDamage,
+  getMuzzleOrigin,
+  getSolidWallRects,
   hasLineOfSight,
   isPointInRect,
   isPositionInSunlight,
   tryPlayerAttack
 } from '../../src/combat';
 import {
+  BACK_DOOR_POS,
   BEN_CORTMAN_TAUNTS,
   DARK_INDOOR_ZONES,
   FRONT_DOOR_POS,
   HANGOVER_ACCURACY_MULT,
+  MUZZLE_FORWARD_OFFSET_PX,
+  MUZZLE_HAND_Y_OFFSET_PX,
   NEVILLE_HOUSE_RECT,
   PISTOL_BASE_DAMAGE,
   PLAYER_SPAWN_POS,
@@ -215,14 +221,38 @@ describe('CombatSystem', () => {
     expect(comaVamp.state).toBe('DEAD');
     expect(state.inventory.stake).toBe(1);
     expect(stakeEvents).toEqual([comaVamp.id]);
+
+    // Ben Cortman in COMA_DAY inside his shelter: drag gated before sunDiscovered, then works after Cemetery
+    const benState = createInitialGameState();
+    benState.time.phase = 'DAY';
+    benState.time.timeOfDayMinutes = 720;
+    benState.time.isDaylight = true;
+    const benComa = benState.vampires.find((v) => v.type === 'BEN_CORTMAN')!;
+    expect(benComa.state).toBe('COMA_DAY');
+    const nearBenInShelter = { x: benComa.pos.x, y: benComa.pos.y - 12 };
+    expect(hasLineOfSight(nearBenInShelter, benComa.pos, benState)).toBe(true);
+    expect(startOrStopDraggingVampire(benState, nearBenInShelter, bus)).toBe(false);
+    benState.phase2Hooks.sunDiscovered = true;
+    expect(startOrStopDraggingVampire(benState, nearBenInShelter, bus)).toBe(true);
+    expect(benComa.isDragged).toBe(true);
+    expect(startOrStopDraggingVampire(benState, nearBenInShelter, bus)).toBe(true);
+
+    benState.survival.equippedTool = 'stake_hammer';
+    benState.inventory.stake = 1;
+    const stakeBen = tryPlayerAttack(benState, nearBenInShelter, { x: 0, y: 1 }, DARK_INDOOR_ZONES, bus);
+    expect(stakeBen.hit).toBe(true);
+    expect(stakeBen.killed).toBe(true);
+    expect(benComa.state).toBe('DEAD');
   });
 });
 
 describe('VampireAI', () => {
-  it('drags a COMA_DAY vampire outside into sunlight and burns it to DEAD', () => {
+  it('gates F-drag before Cemetery sunDiscovered, then drags a COMA_DAY vampire outside into sunlight and burns it to DEAD', () => {
     const bus = new TypedEventBus();
     const killedCauses: string[] = [];
+    const hintLogs: string[] = [];
     bus.on('vampire:killed', (e) => killedCauses.push(e.cause));
+    bus.on('narrative:log', (e) => hintLogs.push(e.text));
 
     const state = createInitialGameState();
     state.time.phase = 'DAY';
@@ -233,6 +263,12 @@ describe('VampireAI', () => {
     const startPos = { x: WEST_NEIGHBOR_DARK_RECT.x + 20, y: WEST_NEIGHBOR_DARK_RECT.y + 20 };
     comaVamp.pos = { ...startPos };
     comaVamp.state = 'COMA_DAY';
+
+    // Before Cemetery (sunDiscovered=false), F-drag is gated with a narrative hint
+    expect(startOrStopDraggingVampire(state, startPos, bus)).toBe(false);
+    expect(hintLogs.some((t) => t.includes('Cemitério'))).toBe(true);
+
+    state.phase2Hooks.sunDiscovered = true;
 
     // Cannot drag through solid wall from outside
     const outsideWestWall = { x: WEST_NEIGHBOR_DARK_RECT.x - 10, y: startPos.y };
@@ -253,10 +289,18 @@ describe('VampireAI', () => {
     comaVamp.stunTimer = 0;
     expect(startOrStopDraggingVampire(state, startPos, bus)).toBe(true);
 
-    // Move Neville outdoors into sunlight and drop the body
+    // Move Neville outdoors into sunlight while still dragging -> must NOT spam sunBurn every frame
+    let sunBurnEmissions = 0;
+    bus.on('vampire:sunBurn', () => {
+      sunBurnEmissions += 1;
+    });
     const sunlitStreetPos = { x: 344, y: 360 };
-    updateVampires(state, 0.2, DARK_INDOOR_ZONES, sunlitStreetPos, bus);
+    for (let f = 0; f < 60; f++) {
+      updateVampires(state, 1 / 60, DARK_INDOOR_ZONES, sunlitStreetPos, bus);
+    }
     expect(comaVamp.pos.x).toBeGreaterThan(340);
+    expect(sunBurnEmissions).toBeGreaterThanOrEqual(1);
+    expect(sunBurnEmissions).toBeLessThanOrEqual(2);
 
     const dropped = startOrStopDraggingVampire(state, sunlitStreetPos, bus);
     expect(dropped).toBe(true);
@@ -270,9 +314,11 @@ describe('VampireAI', () => {
     expect(comaVamp.state).toBe('DEAD');
     expect(killedCauses).toContain('SUNLIGHT');
     expect(state.house.corpsesOnSidewalk).toBe(1);
+    expect(state.phase2Hooks.sunTestCompleted).toBe(true);
 
     // Dragging a COMA_DAY vampire past nightfall wakes it up and releases the drag
     const nightDragState = createInitialGameState();
+    nightDragState.phase2Hooks.sunDiscovered = true;
     const sleeper = nightDragState.vampires[1];
     sleeper.state = 'COMA_DAY';
     sleeper.pos = { x: WEST_NEIGHBOR_DARK_RECT.x + 20, y: WEST_NEIGHBOR_DARK_RECT.y + 20 };
@@ -536,5 +582,125 @@ describe('VampireAI', () => {
     const drainWithSoundproofing = sanityProofStart - stateProof.survival.sanity;
 
     expect(drainWithSoundproofing).toBeCloseTo(drainNoSoundproofing * 0.25, 4);
+  });
+
+  it('resets sunExposureTimer across nightfall so partial dusk burns do not carry into dawn', () => {
+    const state = createInitialGameState();
+    const undead = state.vampires.find((v) => v.type === 'UNDEAD') as VampireEntityState;
+
+    // 18:19 (dusk, sun still lethal) — drag undead into street sunlight for 1.0s
+    state.phase2Hooks.sunDiscovered = true;
+    state.time.timeOfDayMinutes = 1099;
+    state.time.phase = 'DUSK';
+    state.time.isDaylight = true;
+    const dragged = startOrStopDraggingVampire(state, { x: undead.pos.x, y: undead.pos.y - 10 });
+    expect(dragged).toBe(true);
+
+    const sunlitStreet = { x: 344, y: 360 };
+    for (let i = 0; i < 60; i++) {
+      updateVampires(state, 1 / 60, DARK_INDOOR_ZONES, sunlitStreet);
+    }
+    expect(undead.sunExposureTimer).toBeGreaterThan(0.95);
+    expect(undead.state).not.toBe('DEAD');
+
+    // 18:20 (nightfall, sun no longer lethal) — timer must reset to 0 and vampire wakes cleanly
+    state.time.timeOfDayMinutes = 1100;
+    state.time.phase = 'NIGHT';
+    state.time.isDaylight = false;
+    updateVampires(state, 1 / 60, DARK_INDOOR_ZONES, sunlitStreet);
+
+    expect(undead.isDragged).toBe(false);
+    expect(undead.sunExposureTimer).toBe(0);
+    expect(undead.state).toBe('BREACH_PURSUE');
+
+    // 05:30 dawn — needs full SUNLIGHT_BURN_DURATION_SECONDS to die, not leftover partial progress
+    state.time.timeOfDayMinutes = 330;
+    state.time.phase = 'DAWN';
+    state.time.isDaylight = true;
+    const partialFrames = Math.floor((SUNLIGHT_BURN_DURATION_SECONDS - 0.5) * 60);
+    for (let i = 0; i < partialFrames; i++) {
+      updateVampires(state, 1 / 60, DARK_INDOOR_ZONES, sunlitStreet);
+    }
+    expect(undead.state).not.toBe('DEAD');
+  });
+
+  it('seals Neville house and back door (col 20, row 6) against BFS when barred, and allows breach when unbarred at night', () => {
+    const bus = new TypedEventBus();
+    const sealed = makeSealedNightState();
+    sealed.house.backDoorBarred = true;
+    sealed.house.garageDoorClosed = true;
+
+    const streetPos = { x: 344, y: 340 };
+    const workshopInsidePos = { x: BACK_DOOR_POS.x, y: BACK_DOOR_POS.y + 24 };
+    const garageInsidePos = { x: 31.5 * TILE_SIZE, y: 12.5 * TILE_SIZE };
+
+    // Sealed house: BFS from street cannot reach inside workshop, bedroom, or garage
+    expect(canVampireReach(sealed, streetPos, PLAYER_SPAWN_POS)).toBe(false);
+    expect(canVampireReach(sealed, streetPos, workshopInsidePos)).toBe(false);
+    expect(canVampireReach(sealed, streetPos, garageInsidePos)).toBe(false);
+
+    // Every non-door/non-window perimeter tile blocks LOS too
+    expect(hasLineOfSight({ x: BACK_DOOR_POS.x, y: BACK_DOOR_POS.y - 24 }, workshopInsidePos, sealed)).toBe(false);
+    expect(getSolidWallRects(sealed).some((r) => isPointInRect(BACK_DOOR_POS, r))).toBe(true);
+
+    // Unbarred back door at night allows BFS reachability through greenhouse gate (col 21, row 2) -> back door (col 20, row 6)
+    sealed.house.backDoorBarred = false;
+    expect(canVampireReach(sealed, streetPos, workshopInsidePos)).toBe(true);
+    expect(canVampireReach(sealed, streetPos, PLAYER_SPAWN_POS)).toBe(true);
+    expect(hasLineOfSight({ x: BACK_DOOR_POS.x, y: BACK_DOOR_POS.y - 24 }, workshopInsidePos, sealed)).toBe(true);
+
+    const invaded: string[] = [];
+    bus.on('vampire:invaded', (e) => invaded.push(e.entry));
+    const vamp = sealed.vampires.find((v) => v.type === 'UNDEAD')!;
+    vamp.pos = { x: BACK_DOOR_POS.x, y: BACK_DOOR_POS.y + 12 };
+    updateVampires(sealed, 0.2, DARK_INDOOR_ZONES, PLAYER_SPAWN_POS, bus);
+    expect(vamp.state).toBe('BREACH_PURSUE');
+    expect(invaded).toContain('back_door');
+  });
+
+  it('computes muzzle origin and emits combat:hit, combat:stakeSwing, and directional combat:playerHurt', () => {
+    const bus = new TypedEventBus();
+    const pistolFroms: Array<{ x: number; y: number }> = [];
+    const hitEvents: Array<{ targetId: string; immune: boolean; killed: boolean }> = [];
+    const swingEvents: Array<{ hit: boolean }> = [];
+    const hurtEvents: Array<{ pos: { x: number; y: number }; fromDir: { x: number; y: number } }> = [];
+
+    bus.on('combat:pistolFired', (e) => pistolFroms.push(e.from));
+    bus.on('combat:hit', (e) => hitEvents.push({ targetId: e.targetId, immune: e.immune, killed: e.killed }));
+    bus.on('combat:stakeSwing', (e) => swingEvents.push({ hit: e.hit }));
+    bus.on('combat:playerHurt', (e) => hurtEvents.push({ pos: e.pos, fromDir: e.fromDir }));
+
+    const playerPos = { x: 300, y: 200 };
+    const muzzleRight = getMuzzleOrigin(playerPos, { x: 1, y: 0 });
+    expect(muzzleRight.x).toBeCloseTo(playerPos.x + MUZZLE_FORWARD_OFFSET_PX, 5);
+    expect(muzzleRight.y).toBeCloseTo(playerPos.y + MUZZLE_HAND_Y_OFFSET_PX, 5);
+
+    const state = makeSealedNightState();
+    const undead = state.vampires.find((v) => v.type === 'UNDEAD')!;
+    undead.state = 'STALKING';
+    undead.pos = { x: 350, y: 200 };
+    state.survival.equippedTool = 'pistol';
+    state.inventory.pistol_ammo = 3;
+
+    tryPlayerAttack(state, playerPos, { x: 1, y: 0 }, DARK_INDOOR_ZONES, bus);
+    expect(pistolFroms[0]).toEqual(muzzleRight);
+    expect(hitEvents[0]).toEqual({ targetId: undead.id, immune: true, killed: false });
+
+    // Stake swing miss & hit
+    state.survival.equippedTool = 'stake_hammer';
+    tryPlayerAttack(state, { x: 100, y: 100 }, { x: 0, y: 1 }, DARK_INDOOR_ZONES, bus);
+    expect(swingEvents[0].hit).toBe(false);
+
+    // Vampire melee emits playerHurt with pos and normalized fromDir
+    state.house.doorBarred = false;
+    undead.state = 'STALKING';
+    undead.stunTimer = 0;
+    undead.actionCooldown = 0;
+    undead.pos = { x: PLAYER_SPAWN_POS.x + 10, y: PLAYER_SPAWN_POS.y };
+    updateVampires(state, 0.2, DARK_INDOOR_ZONES, PLAYER_SPAWN_POS, bus);
+    expect(hurtEvents.length).toBeGreaterThan(0);
+    expect(hurtEvents[0].pos).toEqual(PLAYER_SPAWN_POS);
+    expect(hurtEvents[0].fromDir.x).toBeCloseTo(-1, 4);
+    expect(hurtEvents[0].fromDir.y).toBeCloseTo(0, 4);
   });
 });
